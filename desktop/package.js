@@ -17,7 +17,9 @@ try {
   await Promise.all(['dist', 'server', 'bin'].map((directory) =>
     cp(join(root, directory), join(staging, directory), { recursive: true })));
   await mkdir(join(staging, 'desktop'));
-  await Promise.all(['main.js', 'preload.cjs', 'icon.png'].map((file) =>
+  const desktopFiles = ['main.js', 'preload.cjs', 'icon.png'];
+  if (values.platform === 'win32') desktopFiles.push('icon.ico');
+  await Promise.all(desktopFiles.map((file) =>
     cp(join(root, 'desktop', file), join(staging, 'desktop', file))));
   await writeFile(join(staging, 'package.json'), JSON.stringify({
     name: manifest.name, productName: manifest.productName, version: manifest.version, type: manifest.type, main: manifest.main,
@@ -37,9 +39,14 @@ try {
     electronVersion: manifest.devDependencies.electron,
     electronZipDir: process.env.VIBETOOL_ELECTRON_ZIPS ? resolve(process.env.VIBETOOL_ELECTRON_ZIPS) : undefined,
     icon: iconExtension ? join(root, 'desktop', 'icon.' + iconExtension) : undefined,
+    ...(values.platform === 'win32' ? { win32metadata: { CompanyName: manifest.productName } } : {}),
     asar: false,
     prune: false,
     overwrite: true,
   });
+  if (values.platform === 'win32') {
+    await Promise.all(outputs.map((path) =>
+      cp(join(root, 'desktop', 'vibetool.cmd'), join(path, 'vibetool.cmd'))));
+  }
   outputs.forEach((path) => console.log(path));
 } finally { await rm(staging, { recursive: true, force: true }); }

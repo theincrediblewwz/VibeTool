@@ -13,6 +13,7 @@ import { Button, Empty, Modal, Row } from './ui.jsx';
 
 const primary = [['home', House], ['batches', GitBranch], ['architecture', Layers3], ['resources', Folder], ['records', NotebookText]];
 const secondary = [['rules', SlidersHorizontal], ['connect', Plug]];
+const searchShortcut = /^mac/i.test(navigator.userAgentData?.platform ?? navigator.platform) ? '⌘ K' : 'Ctrl K';
 
 function Sidebar({ data, page, go, edit, mobile }) {
   const [expanded, setExpanded] = useState(false);
@@ -238,7 +239,7 @@ export function App() {
         <button type="button" className="icon-button mobile-menu-button" aria-label="打开导航" onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
         <div className="breadcrumbs"><button type="button" onClick={() => go('home')}>{data.project.name}</button><span aria-hidden="true">/</span><span>{titles[route.page]}</span></div>
         <button type="button" className="global-search" aria-label="搜索工作区" onClick={() => setSearch({})}><Search size={21} />
-          <span>搜索任务、模块、资源…</span><kbd>⌘ K</kbd></button>
+          <span>搜索任务、模块、资源…</span><kbd>{searchShortcut}</kbd></button>
       </header>
       <main className="page-content">
         {error && <div className="inline-error" role="status">{error}</div>}

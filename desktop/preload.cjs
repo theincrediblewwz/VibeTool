@@ -1,8 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-if (process.platform === 'darwin') {
+const windowClass = { darwin: 'macos-window', win32: 'windows-window' }[process.platform];
+if (windowClass) {
   window.addEventListener('DOMContentLoaded', () => {
-    document.documentElement.classList.add('macos-window');
+    document.documentElement.classList.add(windowClass);
   }, { once: true });
 }
 

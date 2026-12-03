@@ -113,11 +113,16 @@ code, pre, .paragraph { overflow-wrap: anywhere; }
 }
 .macos-window:not(:has(.sidebar))::before { width: 100%; background: transparent; }
 .macos-window .sidebar { top: var(--window-controls-height); padding-top: 8px; }
-.macos-window .top-bar { app-region: drag; user-select: none; }
-.macos-window .top-bar button { app-region: no-drag; }
+:is(.macos-window, .windows-window) .top-bar { app-region: drag; user-select: none; }
+:is(.macos-window, .windows-window) .top-bar button { app-region: no-drag; }
+.windows-window .top-bar {
+  padding-right: calc(clamp(18px, 1.4vw, 24px) + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
 .breadcrumbs { display: flex; align-items: center; gap: 17px; color: var(--muted); white-space: nowrap; font-size: clamp(15px, 1.35vw, 21px); }
 .breadcrumbs button { color: var(--ink); font-size: 1.09em; font-weight: 700; padding: 2px 0; cursor: pointer; background: none; border: 0; }
 .breadcrumbs button:hover { color: #725800; }
+.windows-window .breadcrumbs { min-width: 0; }
+.windows-window .breadcrumbs button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .global-search {
   margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; width: min(43%, 480px); height: 47px; text-align: left;
   padding: 0 13px 0 17px; background: #f8f9fc; color: var(--muted); border: 1px solid #c8cedb; border-radius: 11px;

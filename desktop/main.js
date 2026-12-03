@@ -5,6 +5,13 @@ import { applicationHome } from '../server/local-paths.js';
 
 const home = applicationHome();
 const runtime = join(home, 'runtime.json');
+const windowChrome = {
+  darwin: { titleBarStyle: 'hidden', trafficLightPosition: { x: 13, y: 10 } },
+  win32: {
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#f1f3f8', symbolColor: '#11141e', height: 32 },
+  },
+}[process.platform];
 mkdirSync(join(home, 'Desktop'), { recursive: true });
 app.setName('VibeTool');
 app.setPath('userData', join(home, 'Desktop'));
@@ -75,10 +82,7 @@ function showWorkspace() {
     show: false,
     backgroundColor: '#f8f8fa',
     autoHideMenuBar: true,
-    ...(process.platform === 'darwin' ? {
-      titleBarStyle: 'hidden',
-      trafficLightPosition: { x: 13, y: 10 },
-    } : {}),
+    ...windowChrome,
     webPreferences: {
       preload: join(app.getAppPath(), 'desktop', 'preload.cjs'),
       sandbox: true,
@@ -117,7 +121,9 @@ function installApplicationMenu() {
     { role: 'windowMenu' },
   ]));
   if (process.platform !== 'darwin') {
-    const image = nativeImage.createFromPath(join(app.getAppPath(), 'desktop', 'icon.png')).resize({ width: 20, height: 20 });
+    const directory = join(app.getAppPath(), 'desktop');
+    const image = process.platform === 'win32' ? join(directory, 'icon.ico')
+      : nativeImage.createFromPath(join(directory, 'icon.png')).resize({ width: 20, height: 20 });
     tray = new Tray(image);
     tray.setToolTip('VibeTool');
     tray.setContextMenu(Menu.buildFromTemplate(items));

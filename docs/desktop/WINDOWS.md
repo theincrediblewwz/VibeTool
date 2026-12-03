@@ -1,31 +1,44 @@
-# Windows 接手步骤
+# Windows 桌面版
 
-从 GitHub 克隆 VibeTool。使用 Node.js 24 及以上版本。在 PowerShell 进入仓库根目录，先验证与 macOS 共用的程序，再用同一打包入口构建。
+## 启动与退出
+
+解压与设备架构匹配的完整应用包，打开 `VibeTool.exe`。Windows 原生窗口控件位于顶栏右侧，搜索快捷键为 `Ctrl+K`。关闭窗口后，本地工作区继续服务。双击通知区域的 VibeTool 图标可以重开窗口，通过图标菜单中的「退出 VibeTool」结束应用和后台。
+
+应用登记库和运行信息默认位于 `%APPDATA%\VibeTool`。使用隔离测试配置时，在同一 PowerShell 会话中给桌面应用和 CLI 设置相同的 `VIBETOOL_HOME`。
+
+## 接入代码助手
+
+`vibetool.cmd` 位于 `VibeTool.exe` 旁，使用随应用提供的运行时。打开 VibeTool，从「AI 接入」页取项目编号，在目标仓库执行下列命令。示例路径应换成实际解压位置。
 
 ```powershell
-npm ci
-npm test
-npm run desktop
-npm run desktop:package -- --platform=win32 --arch=x64
+Set-Alias -Name vibetool -Value 'D:\Tools\VibeTool-win32-x64\vibetool.cmd'
+vibetool link --project 项目编号 --desktop
+vibetool context
 ```
 
-`npm run desktop` 会打开窗口，可以先完成界面确认再退出并运行打包。Windows ARM64 请把 `x64` 换成 `arm64`。打包输出在 `release/VibeTool-win32-x64/`，入口是同目录的 `VibeTool.exe`。发布前在目标 Windows 机器验证，不同架构的输出分别检查。
+别名只在当前 PowerShell 会话生效。也可用脚本的绝对路径直接执行。`link` 会在目标仓库写入 `.vibetool.json`，并给 `AGENTS.md` 加上开工说明。用 `vibetool write --json .\result.json` 写回时，将 JSON 保存为 UTF-8 无 BOM。
 
-Windows 应用登记库和运行信息默认使用 `%APPDATA%\VibeTool`。若使用独立的测试配置，要给桌面应用和 CLI 同时设置相同的 `VIBETOOL_HOME`。
+## 导入交接项目
 
-## 导入 macOS 工作过程
+1. 保留原交接 ZIP，把副本解压到可写目录。打开「新建项目」，分别登记「VibeTool」和「VibeTool macOS」。
+2. 对两个项目分别选择 `project-data\vibetool` 和 `project-data\macos` 为「外部数据目录」，仓库目录留空。保存后会恢复原项目编号、批次、记录和附件。
+3. 在主项目的「任务路线」打开 B-006。在「工作记录」按批次查看验收，也可以在 CLI 查询 `server\history.js`。Windows 开发记录可另建项目，绑定本机的源码仓库。
 
-1. 解压交接文件夹。项目快照位于其中的 `project-data/project.sqlite`。文档和截图可以直接查看。
-2. 打开 Windows 桌面工作台，创建「VibeTool macOS」项目。把 Windows 上的源码目录填作「仓库目录」，将解压后的 `project-data` 指定为「外部数据目录」，保存时会读入原有项目编号、批次和记录。
-3. 从浏览器或桌面打开「工作记录」，读完三个批次的验证结果。查看「架构与决策」和「资源库」，沿文件路径找到共用实现及 Mac 的打包入口。
-4. 如果 Windows 开发需要自己的长期记录，在工作台另建「VibeTool Windows」项目，给它单独的仓库位置或独立项目目录。通过 CLI 先领一批，再写回 Windows 的实际结果。macOS 项目记录可继续作为实现参考。
+## 从源码构建
 
-源代码对应同一套工作台、Node 后台和项目 SQLite。优先验证 Windows 专属适配点，包含安装包、目录选择、路径和托盘。
+需要 Git 和 Node.js 24 或更新版本。从 GitHub 取得源码后，在仓库根目录执行下列命令。
 
-## Windows 验收
+```powershell
+npm.cmd ci
+npm.cmd test
+npm.cmd run desktop:package -- --platform=win32 --arch=x64
+```
 
-- 窗口加载工作台，中文文件名和包含空格的路径能保存，系统目录选择可以回填。
-- 两个测试仓库分别用 `vibetool link --project 项目编号 --desktop` 绑定，通过一次领批、进展回填、验收回填和重启接续。
-- 在「AI 接入」导出其中一个项目，再用独立应用数据目录恢复。工作记录、资源附件和项目编号一致。
-- 关闭窗口后 CLI 仍可连，双击托盘图标可重新打开，托盘菜单的退出操作会结束后台。
-- 记录 `VibeTool.exe` 的架构、Windows 版本与打包结果。当前 macOS 交接提供共用代码与 Windows 构建入口，Windows 实机验收由接手任务完成。
+输出在 `release\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
+
+## 实机复验
+
+- 在宽窗和窄窗验证原生按钮、拖动、导航和搜索。通过系统目录对话框选择带中文和空格的目录，保存后重开项目核对。
+- 在独立 Git 仓库用包内 CLI 绑定项目、领取批次、写回并在工作记录中读回。用两个项目复验同编号批次的隔离，加上重启接续。
+- 在「AI 接入」导出项目数据库，用另一份应用数据目录恢复并核对项目编号、工作记录和附件。
+- 关闭窗口后用 CLI 读取，双击托盘图标重开。通过托盘菜单退出，确认后台端口与 `runtime.json` 已清理。
