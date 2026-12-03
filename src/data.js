@@ -56,7 +56,11 @@ export function send(data, signal) {
 async function jsonFetch(url, options) {
   const res = await fetch(url, options);
   const result = await res.json();
-  if (!res.ok) throw new Error(result.error ?? '当前操作失败。');
+  if (!res.ok) {
+    const error = new Error(result.error ?? '当前操作失败。');
+    error.status = res.status;
+    throw error;
+  }
   return result;
 }
 

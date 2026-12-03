@@ -85,12 +85,25 @@ export function Rules({ data, route, go, edit, write }) {
   </>;
 }
 
-export function Records({ data, route, go, edit }) {
-  const [query, setQuery] = useState('');
+const matchesWorkRecord = (item, query) =>
+  [item.title, item.body, item.summary, item.verification, ...(item.files ?? [])].join(' ').toLowerCase().includes(query.trim().toLowerCase());
+
+export function Records({ data, route, go, edit, openFile }) {
+  const [filter, setFilter] = useState(() => ({ recordId: route.id, query: '' }));
   const feedbackView = route.id === 'feedback' || data.records.some((item) => item.kind === 'feedback' && item.id === route.id);
   const all = feedbackView ? data.records.filter((item) => item.kind === 'feedback').toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)) : data.logs;
-  const filtered = all.filter((item) =>
-    [item.title, item.body, item.summary, item.verification, ...(item.files ?? [])].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  const target = all.find((item) => item.id === route.id);
+  let { query } = filter;
+  if (filter.recordId !== route.id) {
+    if (target && !matchesWorkRecord(target, query)) query = '';
+    setFilter({ recordId: route.id, query });
+  }
+  const setQuery = (value) => setFilter({ recordId: route.id, query: value });
+  function updateQuery(value) {
+    setQuery(value);
+    if (target && !matchesWorkRecord(target, value)) go('records', feedbackView ? 'feedback' : null);
+  }
+  const filtered = all.filter((item) => matchesWorkRecord(item, query));
   const selected = filtered.find((item) => item.id === route.id) ?? filtered[0];
   return <>
     <TitleBar title="工作记录" actionLabel="添加反馈" action={() => edit({ mode: 'entry', kind: 'feedback' })} />
@@ -102,7 +115,7 @@ export function Records({ data, route, go, edit }) {
             onClick={() => { setQuery(''); go('records', 'feedback'); }}>反馈</button>
         </div>
         <div className="library-controls"><label className="inline-search"><Search size={17} />
-          <input aria-label="搜索工作记录" placeholder="搜索记录或文件…" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
+          <input aria-label="搜索工作记录" placeholder="搜索记录或文件…" value={query} onChange={(event) => updateQuery(event.target.value)} /></label></div>
         {filtered.map((item) => <Row key={item.id} className={`side-row library-row ${selected?.id === item.id ? 'selected' : ''}`}
           aria-current={selected?.id === item.id ? 'true' : undefined} onClick={() => go('records', item.id)}>
           <span className="resource-icon"><ClipboardList size={18} /></span>
@@ -117,7 +130,7 @@ export function Records({ data, route, go, edit }) {
             data.batches.some((batch) => batch.id === selected.batchId) && <TextAction arrow onClick={() => go('batches', selected.batchId)}>查看 {selected.batchId}</TextAction>}
         </header>
         {feedbackView ? <><div className="detail-meta"><time>{date(selected.createdAt, true)}</time><span>{selected.actor === 'ai' ? 'AI' : '手动记录'}</span></div>
-          <p className="paragraph feedback-body">{selected.body}</p></> : <LogDetail log={selected} />}
+          <p className="paragraph feedback-body">{selected.body}</p></> : <LogDetail log={selected} openFile={openFile} />}
       </article> : <div className="panel"><Empty>选择一条记录查看详情。</Empty></div>}
     </div>
   </>;

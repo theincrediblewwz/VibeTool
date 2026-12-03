@@ -58,7 +58,9 @@ function sendFile(req, res, file) {
 }
 
 function serveMedia(store, res, [, project, id]) {
-  const resource = store.read().records.find((item) =>
+  const state = store.read();
+  requireValue(state.projects.some((item) => item.id === project && !item.deletedAt), '附件不存在。', 404);
+  const resource = state.records.find((item) =>
     item.projectId === project && item.id === id && item.kind === 'resource' && !item.archivedAt);
   const file = resource && store.getMedia(project, id);
   requireValue(file, '附件不存在。', 404);

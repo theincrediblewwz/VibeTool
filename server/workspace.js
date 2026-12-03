@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { projectTrashActions } from './domain.js';
 import { ignoreVibeToolFiles } from './git-files.js';
 import { seed } from './seed.js';
 import { inTransaction, workspaceTables } from './store.js';
@@ -51,7 +52,7 @@ function combinedState(shared, detail) {
   return {
     ...shared,
     projects: shared.projects.map((project) => detail?.project.id === project.id
-      ? { ...detail.project, ...project } : project),
+      ? { ...project, currentBatchId: detail.project.currentBatchId, nextBatch: detail.project.nextBatch } : project),
     batches: detail?.batches ?? [],
     records: [...shared.records, ...(detail?.records ?? [])],
     logs: detail?.logs ?? [],
@@ -109,12 +110,13 @@ function initializeWorkspace(database, catalog, home, legacyPath) {
 }
 
 function requestedProject(projects, request, useDefault) {
-  if (request?.action === 'create-project' && !useDefault) return null;
-  if (request?.project) return projects.find(({ id }) => id === request.project) ?? null;
+  if (!useDefault && (request?.action === 'create-project' || projectTrashActions.has(request?.action))) return null;
+  const active = projects.filter((project) => !project.deletedAt);
+  if (request?.project) return active.find(({ id }) => id === request.project) ?? null;
   if (typeof request?.repo === 'string' && request.repo) {
-    return projects.find(({ repoPath }) => repoPath === normalize(request.repo)) ?? null;
+    return active.find(({ repoPath }) => repoPath === normalize(request.repo)) ?? null;
   }
-  return useDefault ? projects[0] : null;
+  return useDefault ? active[0] : null;
 }
 
 export function openWorkspace(root, legacyPath) {
@@ -156,6 +158,7 @@ export function openWorkspace(root, legacyPath) {
         changeMedia: (id, record, file) => files.changeMedia(id, record, file),
         transact: (change) => inTransaction(database, () => {
           const shared = catalog.read();
+          const previous = JSON.stringify(shared);
           const latest = registered && shared.projects.find(({ id }) => id === registered.id);
           requireValue(!registered || (latest && projectDatabase(home, latest) === originalPath),
             '项目位置已变更，请重试。', 409);
@@ -174,8 +177,9 @@ export function openWorkspace(root, legacyPath) {
               const target = attach(path, 'destination', !alreadyExists);
               if (alreadyExists) {
                 const restored = projectData(target, registered?.id);
-                requireValue(!state.projects.some(({ id }) => id === restored.project.id && id !== project.id),
-                  '该项目已登记。请编辑现有项目的位置。', 409);
+                const existing = state.projects.find(({ id }) => id === restored.project.id && id !== project.id);
+                requireValue(!existing, existing?.deletedAt ? '该项目在回收站中。请先恢复该项目。'
+                  : '该项目已登记。请编辑现有项目的位置。', 409);
                 Object.assign(project, {
                   id: restored.project.id, demo: restored.project.demo, createdAt: restored.project.createdAt,
                   currentBatchId: restored.project.currentBatchId, nextBatch: restored.project.nextBatch,
@@ -188,7 +192,7 @@ export function openWorkspace(root, legacyPath) {
             }
           }
           const next = sharedState(state);
-          if (JSON.stringify(shared) !== JSON.stringify(next)) catalog.save(next);
+          if (previous !== JSON.stringify(next)) catalog.save(next);
           return result;
         }),
       });

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { dispatch } from '../server/domain.js';
+import { dispatch, snapshot } from '../server/domain.js';
 import { openStore, workspaceTables } from '../server/store.js';
 import { openWorkspace } from '../server/workspace.js';
 
@@ -92,11 +92,14 @@ test('真实格式的旧库迁入新目录，附件和执行记录可随项目�
       title: '旧附件', attachment: { name: 'note.txt', mime: 'text/plain', base64: 'VmlhIFNRTGl0ZQ==' },
     } }).record.id;
     write({ action: 'progress', project, batchId: batch.id, executionId: batch.execution.id, summary: '旧库中的进展' });
+    write({ action: 'delete-project', project }, 'user');
   } finally { legacy.close(); }
 
   const home = join(root, 'home');
   const workspace = openWorkspace(home, legacyPath);
   try {
+    assert.throws(() => request(workspace, { action: 'context', project }), { status: 410 });
+    assert.equal(request(workspace, { action: 'restore-project', project }, 'user').status, 'restored');
     assert.equal(request(workspace, { action: 'context', project }).latestProgress.summary, '旧库中的进展');
     assert.equal(request(workspace, { action: 'start', project }).batch.execution.id, batch.execution.id);
     readFile(databaseIn(repo), (tables, database) => {
@@ -117,4 +120,85 @@ test('真实格式的旧库迁入新目录，附件和执行记录可随项目�
     assert.equal(request(other, { action: 'context', project }).latestProgress.summary, '旧库中的进展');
     assert.equal(readFile(legacyPath, (tables) => tables.read().projects.find(({ id }) => id === project).repoPath), repo);
   } finally { other.close(); }
+});
+
+test('项目可经回收站删除和恢复，旧执行与文件保留，最后一个项目可删除', (t) => {
+  const root = fixture(t);
+  const repo = join(root, 'repo');
+  const home = join(root, 'application');
+  mkdirSync(repo);
+  let workspace = openWorkspace(home);
+  const write = (...args) => request(workspace, ...args);
+  const view = (project) => workspace.withStore({ project }, (store) => snapshot(store.read(), project), { view: true });
+  const trash = (project, action, requestId) => write({ project, action, requestId }, 'user');
+  try {
+    const project = register(workspace, '测试项目', repo);
+    const claimed = claim(write, project, '待接续批次');
+    const progress = write({ action: 'progress', project, batchId: claimed.id, executionId: claimed.execution.id, summary: '保留此进展' });
+    const { record } = write({ action: 'change', op: 'create', kind: 'resource', project, data: {
+      title: '保留此附件', attachment: { name: 'note.txt', mime: 'text/plain', base64: 'c2F2ZWQ=' },
+    } });
+    const database = readFileSync(databaseIn(repo));
+
+    assert.throws(() => write({ action: 'delete-project', project }), { status: 403 });
+    const deleted = trash(project, 'delete-project', 'delete-once');
+    assert.equal(deleted.status, 'deleted');
+    assert.equal(trash(project, 'delete-project', 'delete-once').project.deletedAt, deleted.project.deletedAt);
+    assert.throws(() => write({ action: 'context', project }), { status: 410 });
+    assert.throws(() => write({ action: 'start', repo }), { status: 410 });
+    assert.throws(() => write({ action: 'restore-project', project }), { status: 403 });
+    assert.throws(() => register(workspace, '同一仓库', repo), /请先恢复/);
+    assert.deepEqual(readFileSync(databaseIn(repo)), database);
+    assert.deepEqual(view().deletedProjects.map(({ id }) => id), [project]);
+
+    trash('shiguang', 'delete-project');
+    workspace.close();
+    workspace = openWorkspace(home);
+    assert.equal(view().project, null);
+    assert.equal(view().projects.length, 0);
+    assert.equal(view().deletedProjects.length, 2);
+    assert.throws(() => view(project), { status: 410 });
+
+    assert.equal(trash(project, 'restore-project').project.id, project);
+    assert.equal(trash(project, 'delete-project', 'delete-once').status, 'deleted');
+    assert.equal(view().project.id, project);
+    assert.deepEqual(write({ action: 'context', project }).latestProgress, progress.log);
+    assert.equal(write({ action: 'start', project }).batch.execution.id, claimed.execution.id);
+    workspace.withStore({ project }, (store) => {
+      assert.equal(Buffer.from(store.getMedia(project, record.id).bytes).toString(), 'saved');
+    });
+  } finally { workspace.close(); }
+});
+
+test('按文件查找时可同时打开架构和其他记录，跳过原记录及归档条目', (t) => {
+  const root = fixture(t);
+  const repo = join(root, 'repo');
+  mkdirSync(repo);
+  const workspace = openWorkspace(join(root, 'application'));
+  try {
+    const project = register(workspace, '路径回查项目', repo);
+    const write = (input, actor) => request(workspace, { ...input, project }, actor);
+    const path = 'src/components/work item.js';
+    function createArchitecture(title, file) {
+      const { proposal } = write({ action: 'change', op: 'create', kind: 'architecture', reason: '核对关联文件',
+        data: { title, paths: [file] } });
+      return write({ action: 'review', id: proposal.id, decision: 'approve' }, 'user').proposal.appliedRecordId;
+    }
+    const architecture = createArchitecture('关联架构', join(repo, path));
+    const archived = createArchitecture('已归档架构', path);
+    createArchitecture('名称前缀相近的文件', path + '.test.js');
+    const archive = write({ action: 'change', op: 'archive', kind: 'architecture', id: archived, reason: '整理旧记录' });
+    write({ action: 'review', id: archive.proposal.id, decision: 'approve' }, 'user');
+
+    const batch = claim(write, project, '回查批次');
+    const progress = (file, summary) => write({ action: 'progress', batchId: batch.id, executionId: batch.execution.id,
+      summary, files: [file] }).log;
+    const source = progress('src\\components\\work item.js', '原记录');
+    const related = progress('./' + path, '另一条执行记录');
+    const results = write({ action: 'search', query: source.files[0], filePath: true, sourceLog: source.id }).results;
+    assert.deepEqual(results.map(({ id, kind }) => [id, kind]), [[architecture, 'architecture'], [related.id, 'log']]);
+    assert.equal(write({ action: 'get', id: related.id }).entry.summary, '另一条执行记录');
+    assert.deepEqual(write({ action: 'search', query: 'src/missing.js', filePath: true }).results, []);
+    assert.ok(write({ action: 'search', query: '原记录' }).results.some(({ id }) => id === source.id));
+  } finally { workspace.close(); }
 });

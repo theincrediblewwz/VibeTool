@@ -84,7 +84,14 @@ code, pre, .paragraph { overflow-wrap: anywhere; }
   display: flex; justify-content: space-between; align-items: center; gap: 7px; text-align: left; width: 100%;
 }
 .project-menu button:hover { background: #383a44; }
-.project-menu button:last-child { justify-content: flex-start; color: var(--accent); }
+.project-menu-tools { border-top: 1px solid #484b56; margin-top: 4px; padding-top: 4px; }
+.project-menu-tools button { justify-content: flex-start; }
+.project-menu-tools .project-delete { color: #ffc4be; }
+.project-trash { list-style: none; padding: 0; }
+.project-trash li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 0; }
+.project-trash li + li { border-top: 1px solid var(--line); }
+.project-trash li div { min-width: 0; overflow-wrap: anywhere; }
+.project-trash small { display: block; margin-top: 3px; }
 .nav-link {
   display: flex; width: 100%; align-items: center; gap: 24px; min-height: 56px;
   padding: 10px 18px; text-align: left; border: 0; border-radius: 10px;
@@ -104,6 +111,7 @@ code, pre, .paragraph { overflow-wrap: anywhere; }
   content: ''; position: fixed; inset: 0 auto auto 0; width: var(--sidebar); height: var(--window-controls-height);
   background: var(--side); z-index: 5; app-region: drag;
 }
+.macos-window:not(:has(.sidebar))::before { width: 100%; background: transparent; }
 .macos-window .sidebar { top: var(--window-controls-height); padding-top: 8px; }
 .macos-window .top-bar { app-region: drag; user-select: none; }
 .macos-window .top-bar button { app-region: no-drag; }
@@ -255,6 +263,10 @@ kbd { margin-left: auto; font: 500 13px / 1.1 var(--mono); color: #4c5365; backg
 .tokens { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; }
 .tokens li, .inline-code { background: #eef1f7; border-radius: 6px; padding: 4px 7px; }
 .tokens code { font-size: 13px; }
+.file-tokens li { max-width: 100%; padding: 0; }
+.file-token { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 7px; border: 0; border-radius: 6px; background: transparent; text-align: left; }
+.file-token svg { flex: none; }
+.file-token:hover { background: var(--highlight); }
 .inline-code { font-family: var(--mono); padding: 9px 11px; }
 .inline-links { display: flex; flex-wrap: wrap; gap: 12px; }
 .attention, .notice { background: #fff4cd; padding: 10px 12px; border-radius: 8px;
@@ -319,6 +331,7 @@ kbd { margin-left: auto; font: 500 13px / 1.1 var(--mono); color: #4c5365; backg
 .quiet-empty { border-radius: 9px; background: #f3f5fa; padding: 16px; }
 .loading-screen { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 100vh; color: var(--muted); }
 .loading-screen h1 { color: var(--ink); }
+.workspace-empty .actions { justify-content: center; padding: 0 14px; }
 .modal {
   position: fixed; inset: 0; border: 1px solid #d0d5e2; padding: 0; border-radius: 17px; width: min(640px, calc(100% - 28px));
   max-height: calc(100% - 36px); overflow: auto; background: var(--paper); color: var(--ink);
@@ -401,7 +414,7 @@ kbd { margin-left: auto; font: 500 13px / 1.1 var(--mono); color: #4c5365; backg
   .mobile-menu-button { display: inline-flex !important; flex: none; }
   .mobile-scrim { position: fixed; z-index: 4; inset: 0; display: block !important; width: 100%; border: 0; background: #14182367; }
   .top-bar { gap: 9px; padding-left: 10px; }
-  .macos-window:not(:has(.sidebar--open))::before { content: none; }
+  .macos-window:has(.sidebar):not(:has(.sidebar--open))::before { content: none; }
   .macos-window .top-bar { padding-left: 84px; }
   .breadcrumbs { gap: 7px; font-size: 14px; overflow: hidden; }
   .breadcrumbs button { overflow: hidden; text-overflow: ellipsis; }

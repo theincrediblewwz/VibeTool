@@ -5,6 +5,7 @@ import { attachment, list, object, requireValue, string, webLink } from './valid
 const protectedKinds = new Set(['architecture', 'interface', 'rule']);
 const recordKinds = new Set([...protectedKinds, 'resource', 'feedback']);
 const readableKinds = new Set([...recordKinds, 'batch', 'log', 'proposal']);
+export const projectTrashActions = new Set(['delete-project', 'restore-project']);
 const now = () => new Date().toISOString();
 const timestampSort = (a, b) => b.createdAt.localeCompare(a.createdAt);
 const batchSort = (a, b) => a.order - b.order || a.id.localeCompare(b.id, 'en', { numeric: true });
@@ -18,6 +19,11 @@ function canonical(value) {
 function getProject(state, id) {
   const project = state.projects.find((item) => item.id === id);
   requireValue(project, '找不到对应的 VibeTool 项目。', 404);
+  return project;
+}
+
+function activeProject(project) {
+  requireValue(!project.deletedAt, '项目已移到回收站。请在工作台恢复后继续。', 410);
   return project;
 }
 
@@ -60,18 +66,24 @@ function annotateBatch(state, batch) {
 }
 
 function projectFor(state, request) {
-  if (request.project) return getProject(state, request.project);
+  if (request.project) return activeProject(getProject(state, request.project));
   const repo = typeof request.repo === 'string' && request.repo ? normalize(request.repo) : '';
   const project = repo && state.projects.find((item) => item.repoPath === repo);
   requireValue(project, '当前仓库尚未接入。先在 VibeTool 创建项目，再用 vibetool link --project 项目编号 接入。', 404);
-  return project;
+  return activeProject(project);
 }
 
 export function snapshot(state, requestedId) {
-  const project = requestedId ? getProject(state, requestedId) : state.projects[0];
+  const projects = state.projects.filter((item) => !item.deletedAt);
+  const deletedProjects = state.projects.filter((item) => item.deletedAt)
+    .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
+    .map(({ id, name, deletedAt }) => ({ id, name, deletedAt }));
+  const project = requestedId ? activeProject(getProject(state, requestedId)) : projects[0] ?? null;
+  const selection = { projects, deletedProjects, project };
+  if (!project) return { ...selection, batches: [], records: [], logs: [], proposals: [], nextBatchId: null };
   const batches = state.batches.filter((item) => item.projectId === project.id && !item.archivedAt).sort(batchSort);
   return {
-    projects: state.projects, project,
+    ...selection,
     batches: batches.map((batch) => annotateBatch(state, batch)),
     records: activeRecords(state, project),
     logs: state.logs.filter((item) => item.projectId === project.id).reverse().sort(timestampSort),
@@ -116,8 +128,9 @@ function updateProject(state, request, project) {
   requireValue(!repoPath || isAbsolute(repoPath), '请输入绝对仓库路径。');
   requireValue(!dataPath || isAbsolute(dataPath), '请输入绝对数据目录。');
   const repository = repoPath ? normalize(repoPath) : '';
-  requireValue(!repository || !state.projects.some((item) => item.id !== project?.id && item.repoPath === repository),
-    '这个仓库已绑定到另一个项目。', 409);
+  const bound = repository && state.projects.find((item) => item.id !== project?.id && item.repoPath === repository);
+  requireValue(!bound, bound?.deletedAt ? '这个仓库已绑定到回收站里的项目。请先恢复该项目。'
+    : '这个仓库已绑定到另一个项目。', 409);
   const fields = { name, repoPath: repository, description: string(input.description, '项目说明', { max: 2_000 }) };
   if (dataPath || Object.hasOwn(input, 'dataPath')) fields.dataPath = dataPath ? normalize(dataPath) : '';
   if (project) Object.assign(project, fields);
@@ -345,14 +358,39 @@ export function search(state, project, query) {
       item.summary, item.verification, item.remaining, item.reason, item.impact, item.category, item.url,
       ...(item.paths ?? []), ...(item.files ?? []), ...(item.steps ?? []), ...(item.acceptance ?? [])].join(' ').toLowerCase();
     return words.every((word) => fields.includes(word));
-  }).slice(0, 25).map((item) => ({ id: item.id, kind: item.kind, title: item.title, version: item.version,
-    description: (item.body || item.summary || item.objective || item.reason || '').slice(0, 125) }));
+  }).slice(0, 25).map(searchResult);
+}
+
+const searchResult = (item) => ({ id: item.id, kind: item.kind, title: item.title, version: item.version,
+  description: (item.body || item.summary || item.objective || item.reason || '').slice(0, 125) });
+
+function searchByFile(state, project, request) {
+  const portablePath = (path) => path.replaceAll('\\', '/').replace(/^\.\//, '').toLowerCase();
+  const root = portablePath(project.repoPath ?? '').replace(/\/+$/, '');
+  const projectPath = (path) => {
+    const normalized = portablePath(path);
+    return root && normalized.startsWith(root + '/') ? normalized.slice(root.length + 1) : normalized;
+  };
+  const path = projectPath(string(request.query, '文件路径', { max: 600, required: true }));
+  const matches = searchable(state, project).filter((item) =>
+    (item.kind !== 'log' || item.id !== request.sourceLog) &&
+    [...(item.paths ?? []), ...(item.files ?? [])].some((itemPath) => projectPath(itemPath) === path));
+  return [
+    ...matches.filter(({ kind }) => kind !== 'log').slice(0, 25),
+    ...matches.filter(({ kind }) => kind === 'log').slice(0, 25),
+  ].map(searchResult);
 }
 
 function executeWrite(store, state, request, actor, project) {
   switch (request.action) {
     case 'create-project': return updateProject(state, request);
     case 'update-project': return updateProject(state, request, project);
+    case 'delete-project':
+      project.deletedAt ??= now();
+      return { status: 'deleted', project };
+    case 'restore-project':
+      delete project.deletedAt;
+      return { status: 'restored', project };
     case 'create-batch': return writeBatch(state, project, request);
     case 'update-batch': return writeBatch(state, project, request, getBatch(state, project, request.id));
     case 'archive-batch': return archiveBatch(state, project, request);
@@ -365,7 +403,7 @@ function executeWrite(store, state, request, actor, project) {
   }
 }
 
-const uiOnly = new Set(['create-project', 'update-project', 'review']);
+const uiOnly = new Set(['create-project', 'update-project', 'review', ...projectTrashActions]);
 const readActions = new Set(['context', 'search', 'get', 'project']);
 
 export function dispatch(store, input, actor) {
@@ -377,15 +415,18 @@ export function dispatch(store, input, actor) {
     const project = projectFor(state, request);
     if (action === 'project') return { project };
     if (action === 'context') return taskContext(state, project, request.batchId ? getBatch(state, project, request.batchId) : undefined);
-    if (action === 'search') return { results: search(state, project, request.query) };
+    if (action === 'search') return { results: request.filePath === true
+      ? searchByFile(state, project, request) : search(state, project, request.query) };
     const entry = searchable(state, project).find((item) => item.id === request.id && (!request.kind || item.kind === request.kind));
     requireValue(entry && readableKinds.has(entry.kind), '找不到这条记录。', 404);
     return { entry };
   }
   return store.transact((state) => {
-    const project = action === 'create-project' ? null : projectFor(state, request);
+    const trashAction = projectTrashActions.has(action);
+    const project = trashAction ? getProject(state, request.project)
+      : action === 'create-project' ? null : projectFor(state, request);
     const key = string(request.requestId, '请求编号', { max: 150 });
-    const receiptKey = key && `${actor}:${project?.id ?? 'workbench'}:${key}`;
+    const receiptKey = key && `${actor}:${trashAction ? 'workbench' : project?.id ?? 'workbench'}:${key}`;
     const { requestId: _requestId, ...input } = request;
     const signature = receiptKey ? createHash('sha256').update(JSON.stringify(canonical(input))).digest('hex') : '';
     const receipt = receiptKey && state.receipts[receiptKey];

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Check, ChevronDown, CircleAlert, Folder, GitBranch, House, Layers3,
-  Menu, NotebookText, Plug, Plus, Search, SlidersHorizontal, Terminal,
+  ArchiveRestore, Check, ChevronDown, CircleAlert, Folder, GitBranch, House, Layers3,
+  Menu, NotebookText, Plug, Plus, Search, SlidersHorizontal, Terminal, Trash2,
 } from 'lucide-react';
 import { Workbench } from './workbench.jsx';
 import { Batches } from './batches.jsx';
@@ -17,6 +17,10 @@ const secondary = [['rules', SlidersHorizontal], ['connect', Plug]];
 function Sidebar({ data, page, go, edit, mobile }) {
   const [expanded, setExpanded] = useState(false);
   const project = data.project;
+  function openProjectEditor(mode, item) {
+    setExpanded(false);
+    edit({ mode, item });
+  }
   function nav(items) {
     return items.map(([id, Icon]) => <button key={id} type="button" aria-current={page === id ? 'page' : undefined}
       className={`nav-link ${page === id ? 'selected' : ''}`} onClick={() => { setExpanded(false); go(id); }}>
@@ -30,7 +34,13 @@ function Sidebar({ data, page, go, edit, mobile }) {
       {expanded && <div className="project-menu" aria-label="项目列表">
         {data.projects.map((item) => <button type="button" key={item.id} onClick={() => { setExpanded(false); go('home', null, item.id); }}>
           <span>{item.name}</span>{item.id === project.id && <Check size={17} />}</button>)}
-        <button type="button" onClick={() => { setExpanded(false); edit({ mode: 'project' }); }}><Plus size={17} />新建项目</button>
+        <div className="project-menu-tools">
+          <button type="button" onClick={() => openProjectEditor('project')}><Plus size={17} />新建项目</button>
+          <button type="button" onClick={() => openProjectEditor('project-trash')}><ArchiveRestore size={17} />项目回收站</button>
+          <button type="button" className="project-delete" onClick={() => openProjectEditor('delete-project', project)}>
+            <Trash2 size={17} />删除当前项目
+          </button>
+        </div>
       </div>}
     </div>
     <nav aria-label="主导航">{nav(primary)}<hr />{nav(secondary)}</nav>
@@ -38,23 +48,25 @@ function Sidebar({ data, page, go, edit, mobile }) {
   </aside>;
 }
 
-function SearchDialog({ project, onClose, openEntry }) {
-  const [query, setQuery] = useState('');
+function SearchDialog({ project, search, onClose, openEntry }) {
+  const [query, setQuery] = useState(search.path ?? '');
   const [result, setResult] = useState({ query: '', items: [], error: '' });
   const [selected, setSelected] = useState(0);
   const ready = result.query === query.trim();
+  const filePath = Boolean(search.path && query.trim() === search.path);
+  const sourceLog = search.sourceLog;
   useEffect(() => {
     const lookup = query.trim();
     if (!lookup) return undefined;
     const controller = new AbortController();
     const wait = setTimeout(() => {
-      send({ action: 'search', project, query: lookup }, controller.signal).then(({ results }) =>
+      send({ action: 'search', project, query: lookup, filePath, sourceLog }, controller.signal).then(({ results }) =>
         setResult({ query: lookup, items: results, error: '' })).catch((error) => {
         if (error.name !== 'AbortError') setResult({ query: lookup, items: [], error: error.message });
       });
     }, 160);
     return () => { clearTimeout(wait); controller.abort(); };
-  }, [project, query]);
+  }, [filePath, project, query, sourceLog]);
   const pick = (item) => { onClose(); openEntry(item); };
   return <Modal title="搜索工作区" onClose={onClose} className="search-dialog">
     <label className="inline-search search-input"><Search size={22} /><input aria-label="搜索任务、模块、资源" data-autofocus
@@ -74,7 +86,7 @@ function SearchDialog({ project, onClose, openEntry }) {
             <Row key={item.id} className={`search-result ${selected === index ? 'selected' : ''}`} onMouseEnter={() => setSelected(index)}
               arrow onClick={() => pick(item)}><span className="search-type">{kinds[item.kind]}</span>
               <span><strong>{item.title}</strong><small>{item.description || item.id}</small></span></Row>) :
-            <Empty icon={Search}>没有匹配的条目。</Empty>}
+            <Empty icon={Search}>{filePath ? '没有其他条目关联这个文件。' : '没有匹配的条目。'}</Empty>}
     </div>
   </Modal>;
 }
@@ -93,13 +105,16 @@ function useWorkspace(project) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const revision = useRef(0);
-  const reload = useCallback(async (signal) => {
+  const reload = useCallback(async (signal, projectId = project) => {
     const request = ++revision.current;
     try {
-      const result = await getWorkspace(project, signal);
+      const result = await getWorkspace(projectId, signal);
       if (request === revision.current) { setData(result); setError(''); }
     } catch (err) {
-      if (request === revision.current && err.name !== 'AbortError') setError(err.message);
+      if (request === revision.current && err.name !== 'AbortError') {
+        if (err.status === 410) setData(null);
+        setError(err.message);
+      }
     }
   }, [project]);
   useEffect(() => {
@@ -121,26 +136,27 @@ export function App() {
   const route = useLocation();
   const { data, error, reload } = useWorkspace(route.project);
   const [editor, edit] = useState(null);
-  const [search, setSearch] = useState(false);
+  const [search, setSearch] = useState(null);
   const [mobile, setMobile] = useState(false);
   const [toast, setToast] = useState(null);
   const close = () => edit(null);
-  const go = (page, id = null, project = data?.project.id) => {
+  const go = (page, id = null, project = data?.project?.id) => {
     location.hash = locationFor(page, id, project).slice(1);
     setMobile(false);
   };
 
   const modalOpen = Boolean(editor);
+  const hasProject = Boolean(data?.project);
   useEffect(() => {
     const handler = (event) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !modalOpen) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && hasProject && !modalOpen) {
         event.preventDefault();
-        setSearch((open) => !open);
+        setSearch((open) => open ? null : {});
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [modalOpen]);
+  }, [hasProject, modalOpen]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -149,8 +165,13 @@ export function App() {
   }, [toast]);
 
   async function mutate(input, message) {
-    const result = await send({ project: data.project.id, requestId: crypto.randomUUID(), ...input });
-    await reload();
+    const result = await send({ project: data.project?.id, requestId: crypto.randomUUID(), ...input });
+    if (input.action === 'delete-project') {
+      go('home', null, null);
+      await reload(undefined, null);
+    } else {
+      await reload();
+    }
     if (message) setToast({ message, error: false });
     return result;
   }
@@ -171,15 +192,35 @@ export function App() {
     if (page) go(page, item.id);
   }
 
-  if (!data || (route.project && data.project.id !== route.project)) {
+  if (!data || (route.project && data.project?.id !== route.project)) {
     return <main className="loading-screen">
       <div className="brand-icon"><Terminal size={25} /></div><h1>VibeTool</h1>
-      {error ? <><p>{error}</p><Button onClick={() => { if (route.project) location.hash = '/home'; else reload(); }}>返回工作台</Button></> :
+      {error ? <><p>{error}</p><Button onClick={() => {
+        edit(null);
+        setSearch(null);
+        if (route.project) go('home', null, null);
+        else reload();
+      }}>返回工作台</Button></> :
         <p role="status">正在读取工作区…</p>}
     </main>;
   }
 
-  const pageProps = { data, route, go, edit, write, openEntry };
+  const editorDialog = editor && <Editor key={editor.mode + (editor.item?.id ?? editor.id ?? '')} editor={editor}
+    data={data} close={close} write={mutate} go={go} openEntry={openEntry} />;
+  const feedbackToast = toast && <div className={`toast ${toast.error ? 'toast--error' : ''}`} role="status">
+    {toast.error ? <CircleAlert size={20} /> : <Check size={20} />}{toast.message}</div>;
+  if (!data.project) return <main className="loading-screen workspace-empty">
+    <div className="brand-icon"><Terminal size={25} /></div><h1>暂无项目</h1>
+    <div className="actions">
+      <Button tone="primary" icon={Plus} onClick={() => edit({ mode: 'project' })}>新建项目</Button>
+      <Button icon={ArchiveRestore} onClick={() => edit({ mode: 'project-trash' })}>项目回收站</Button>
+    </div>
+    {editorDialog}
+    {feedbackToast}
+  </main>;
+
+  const pageProps = { data, route, go, edit, write, openEntry,
+    openFile: (path, sourceLog) => setSearch({ path, sourceLog }) };
   const pages = {
     home: <Workbench {...pageProps} />,
     batches: <Batches {...pageProps} />,
@@ -196,7 +237,7 @@ export function App() {
       <header className="top-bar">
         <button type="button" className="icon-button mobile-menu-button" aria-label="打开导航" onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
         <div className="breadcrumbs"><button type="button" onClick={() => go('home')}>{data.project.name}</button><span aria-hidden="true">/</span><span>{titles[route.page]}</span></div>
-        <button type="button" className="global-search" onClick={() => setSearch(true)}><Search size={21} />
+        <button type="button" className="global-search" aria-label="搜索工作区" onClick={() => setSearch({})}><Search size={21} />
           <span>搜索任务、模块、资源…</span><kbd>⌘ K</kbd></button>
       </header>
       <main className="page-content">
@@ -208,10 +249,8 @@ export function App() {
         {pages[route.page]}
       </main>
     </div>
-    {editor && <Editor key={editor.mode + (editor.item?.id ?? editor.id ?? '')} editor={editor} data={data} close={close}
-      write={mutate} go={go} openEntry={openEntry} />}
-    {search && <SearchDialog project={data.project.id} onClose={() => setSearch(false)} openEntry={openEntry} />}
-    {toast && <div className={`toast ${toast.error ? 'toast--error' : ''}`} role="status">
-      {toast.error ? <CircleAlert size={20} /> : <Check size={20} />}{toast.message}</div>}
+    {editorDialog}
+    {search && <SearchDialog search={search} project={data.project.id} onClose={() => setSearch(null)} openEntry={openEntry} />}
+    {feedbackToast}
   </div>;
 }

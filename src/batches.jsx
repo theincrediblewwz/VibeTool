@@ -1,6 +1,6 @@
-import { CheckSquare, ClipboardList, FileText, GitBranch, Layers3, Pencil, Play, Target } from 'lucide-react';
+import { CheckSquare, ClipboardList, FileText, GitBranch, Layers3, Pencil, Play, Search, Target } from 'lucide-react';
 import { date, outcomes } from './data.js';
-import { BatchStatus, Button, Empty, LabeledText, Row, Status, TextAction, TitleBar, Tokens } from './ui.jsx';
+import { BatchStatus, Button, Empty, LabeledText, Row, Status, TextAction, TitleBar } from './ui.jsx';
 
 function group(batches) {
   const goals = new Map();
@@ -15,7 +15,7 @@ function group(batches) {
   return [...goals];
 }
 
-export function LogDetail({ log }) {
+export function LogDetail({ log, openFile }) {
   return <div className="log-detail">
     <div className="detail-meta"><time>{date(log.createdAt, true)}</time>
       <span>{log.actor === 'ai' ? 'AI' : '手动记录'}</span>
@@ -24,7 +24,10 @@ export function LogDetail({ log }) {
     <LabeledText label={log.kind === 'progress' ? '当前进展' : '实际改动'}><p className="paragraph">{log.summary}</p></LabeledText>
     {log.verification && <LabeledText label="验证结果"><p className="paragraph">{log.verification}</p></LabeledText>}
     {log.remaining && <LabeledText label="遗留项"><p className="paragraph">{log.remaining}</p></LabeledText>}
-    {log.files.length > 0 && <LabeledText label="相关文件"><Tokens values={log.files} /></LabeledText>}
+    {Boolean(log.files?.length) && <LabeledText label="相关文件"><ul className="tokens file-tokens">
+      {log.files.map((file) => <li key={file}><button type="button" className="file-token"
+        aria-label={`查找文件 ${file}`} onClick={() => openFile(file, log.id)}><Search size={13} /><code>{file}</code></button></li>)}
+    </ul></LabeledText>}
     {log.commit && <LabeledText label="提交编号"><code>{log.commit}</code></LabeledText>}
   </div>;
 }
@@ -33,7 +36,7 @@ function BatchCell({ icon: Icon, label, children }) {
   return <section className="batch-cell"><h3><Icon size={19} />{label}</h3>{children}</section>;
 }
 
-function BatchDetail({ batch, data, go, edit, write, openEntry }) {
+function BatchDetail({ batch, data, go, edit, write, openEntry, openFile }) {
   const related = batch.refs.map((ref) => data.records.find((record) => record.id === ref)).filter(Boolean);
   const logs = data.logs.filter((item) => item.batchId === batch.id);
   const running = batch.status === 'running' && batch.execution;
@@ -72,13 +75,13 @@ function BatchDetail({ batch, data, go, edit, write, openEntry }) {
             onClick={() => write({ action: 'start', batchId: batch.id }, '已领取这批任务')}>领取批次</Button>}
         </div>
       </header>
-      {logs.length ? <ol className="timeline">{logs.map((log) => <li key={log.id}><LogDetail log={log} /></li>)}</ol> :
+      {logs.length ? <ol className="timeline">{logs.map((log) => <li key={log.id}><LogDetail log={log} openFile={openFile} /></li>)}</ol> :
         <div className="quiet-empty">中途保存的进展和收工验收会显示在这里。</div>}
     </section>
   </article>;
 }
 
-export function Batches({ data, route, go, edit, write, openEntry }) {
+export function Batches({ data, route, go, edit, write, openEntry, openFile }) {
   const id = route.id ?? data.project.currentBatchId ?? data.nextBatchId;
   const selected = data.batches.find((item) => item.id === id) ?? data.batches[0];
   const grouped = group(data.batches);
@@ -98,7 +101,7 @@ export function Batches({ data, route, go, edit, write, openEntry }) {
           </section>)}
         </div>)}
       </aside>
-      <BatchDetail batch={selected} data={data} edit={edit} go={go} write={write} openEntry={openEntry} />
+      <BatchDetail batch={selected} data={data} edit={edit} go={go} write={write} openEntry={openEntry} openFile={openFile} />
     </div> : <div className="panel"><Empty icon={ClipboardList}>还没有批次。新建一批后，可以按长期目标和阶段查看。</Empty></div>}
   </>;
 }

@@ -11,7 +11,7 @@ function Field({ label, name, value, required = false, multiline = false, autoFo
 
 const value = (form, name) => String(form.get(name) ?? '').trim();
 
-function Form({ close, label, onSave, archive = false, children }) {
+function Form({ close, label, onSave, archive = false, tone = 'primary', children }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   return <form className="editor-form" onSubmit={async (event) => {
@@ -29,10 +29,48 @@ function Form({ close, label, onSave, archive = false, children }) {
     {error && <div className="inline-error" role="alert">{error}</div>}
     <footer className="form-actions">
       {archive && <Button tone="danger" type="submit" value="archive" disabled={busy}>{archive}</Button>}
-      <div className="actions"><Button onClick={close} disabled={busy}>取消</Button>
-        <Button type="submit" tone="primary" disabled={busy}>{busy ? '保存中…' : label}</Button></div>
+      <div className="actions"><Button onClick={close} disabled={busy} data-autofocus={tone === 'danger' || undefined}>取消</Button>
+        <Button type="submit" tone={tone} disabled={busy}>{busy ? '保存中…' : label}</Button></div>
     </footer>
   </form>;
+}
+
+function DeleteProject({ item, write, close }) {
+  return <Form close={close} label="移到回收站" tone="danger" onSave={() =>
+    write({ action: 'delete-project', project: item.id }, '项目已移到回收站')}>
+    <p>将「{item.name}」移到项目回收站？仓库文件和项目记录会保留，恢复后可以继续使用。</p>
+  </Form>;
+}
+
+function ProjectTrash({ data, write, close, go }) {
+  const [restoring, setRestoring] = useState(null);
+  const [error, setError] = useState('');
+  const projects = data.deletedProjects ?? [];
+  if (!projects.length) return <Empty>回收站里暂无项目。</Empty>;
+  async function restore(project) {
+    setRestoring(project.id);
+    setError('');
+    try {
+      const result = await write({ action: 'restore-project', project: project.id }, '项目已恢复');
+      go('home', null, result.project.id);
+      close();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRestoring(null);
+    }
+  }
+  return <>
+    <ul className="project-trash">
+      {projects.map((project) => <li key={project.id}>
+        <div><strong>{project.name}</strong><small className="muted">{date(project.deletedAt, true)}</small></div>
+        <Button aria-label={`恢复 ${project.name}`} disabled={Boolean(restoring)} onClick={() => restore(project)}>
+          {restoring === project.id ? '恢复中…' : '恢复'}
+        </Button>
+      </li>)}
+    </ul>
+    {error && <div className="inline-error" role="alert">{error}</div>}
+  </>;
 }
 
 function DirectoryField({ label, name, initial, hint }) {
@@ -279,6 +317,8 @@ export function Editor({ editor, data, close, openEntry, write, go }) {
   switch (mode) {
     case 'batch': title = item ? '编辑批次' : '新建批次'; body = <BatchEditor {...form} />; break;
     case 'project': title = item ? '编辑项目' : '新建项目'; body = <ProjectEditor {...form} />; break;
+    case 'delete-project': title = '删除项目'; body = <DeleteProject {...form} />; break;
+    case 'project-trash': title = '项目回收站'; body = <ProjectTrash {...form} />; break;
     case 'entry':
       title = ['resource', 'feedback'].includes(kind) ? `${item ? '编辑' : '添加'}${kinds[kind]}` : `${item ? '调整' : '新增'}${kinds[kind]}`;
       body = <EntryEditor {...form} scope={scope} kind={kind} />; break;
