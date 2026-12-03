@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.vibetool/
+.vibetool.json
+.DS_Store
