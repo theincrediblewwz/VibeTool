@@ -1,0 +1,210 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Check, ChevronDown, CircleAlert, Folder, GitBranch, House, Layers3,
+  Menu, NotebookText, Plug, Plus, Search, SlidersHorizontal, Terminal,
+} from 'lucide-react';
+import { Workbench } from './workbench.jsx';
+import { Batches } from './batches.jsx';
+import { Library } from './library.jsx';
+import { Connection, Records, Rules } from './operations.jsx';
+import { Editor } from './dialogs.jsx';
+import { getWorkspace, kinds, locationFor, parseLocation, send, titles } from './data.js';
+import { Button, Empty, Modal, Row } from './ui.jsx';
+
+const primary = [['home', House], ['batches', GitBranch], ['architecture', Layers3], ['resources', Folder], ['records', NotebookText]];
+const secondary = [['rules', SlidersHorizontal], ['connect', Plug]];
+
+function Sidebar({ data, page, go, edit, mobile }) {
+  const [expanded, setExpanded] = useState(false);
+  const project = data.project;
+  function nav(items) {
+    return items.map(([id, Icon]) => <button key={id} type="button" aria-current={page === id ? 'page' : undefined}
+      className={`nav-link ${page === id ? 'selected' : ''}`} onClick={() => { setExpanded(false); go(id); }}>
+      <Icon size={23} strokeWidth={1.85} /><span>{titles[id]}</span></button>);
+  }
+  return <aside className={`sidebar ${mobile ? 'sidebar--open' : ''}`}>
+    <button type="button" className="brand" onClick={() => go('home')}><span className="brand-icon"><Terminal size={26} strokeWidth={2.4} /></span>VibeTool</button>
+    <div className="project-control">
+      <button className="project-trigger" type="button" aria-expanded={expanded} aria-label={`切换项目，当前 ${project.name}`} onClick={() => setExpanded(!expanded)}>
+        <span><strong>{project.name}</strong><small>{project.demo ? '示例项目' : '当前项目'}</small></span><ChevronDown size={20} /></button>
+      {expanded && <div className="project-menu" aria-label="项目列表">
+        {data.projects.map((item) => <button type="button" key={item.id} onClick={() => { setExpanded(false); go('home', null, item.id); }}>
+          <span>{item.name}</span>{item.id === project.id && <Check size={17} />}</button>)}
+        <button type="button" onClick={() => { setExpanded(false); edit({ mode: 'project' }); }}><Plus size={17} />新建项目</button>
+      </div>}
+    </div>
+    <nav aria-label="主导航">{nav(primary)}<hr />{nav(secondary)}</nav>
+    <span className="sidebar-footer"><i />本地工作区</span>
+  </aside>;
+}
+
+function SearchDialog({ project, onClose, openEntry }) {
+  const [query, setQuery] = useState('');
+  const [result, setResult] = useState({ query: '', items: [], error: '' });
+  const [selected, setSelected] = useState(0);
+  const ready = result.query === query.trim();
+  useEffect(() => {
+    const lookup = query.trim();
+    if (!lookup) return undefined;
+    const controller = new AbortController();
+    const wait = setTimeout(() => {
+      send({ action: 'search', project, query: lookup }, controller.signal).then(({ results }) =>
+        setResult({ query: lookup, items: results, error: '' })).catch((error) => {
+        if (error.name !== 'AbortError') setResult({ query: lookup, items: [], error: error.message });
+      });
+    }, 160);
+    return () => { clearTimeout(wait); controller.abort(); };
+  }, [project, query]);
+  const pick = (item) => { onClose(); openEntry(item); };
+  return <Modal title="搜索工作区" onClose={onClose} className="search-dialog">
+    <label className="inline-search search-input"><Search size={22} /><input aria-label="搜索任务、模块、资源" data-autofocus
+      placeholder="输入功能、编号、报错或文件路径…" value={query} onChange={(event) => { setSelected(0); setQuery(event.target.value); }}
+      onKeyDown={(event) => {
+        if (!ready || !result.items.length) return;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          setSelected((index) => Math.max(0, Math.min(result.items.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1))));
+        }
+        if (event.key === 'Enter') { event.preventDefault(); pick(result.items[selected]); }
+      }} /></label>
+    <div className="search-results" aria-live="polite">
+      {!query.trim() ? <div className="quiet-empty">例如「预览空白」或「src/preview/resolve.ts」</div> :
+        !ready ? <div className="quiet-empty">搜索中…</div> :
+          result.error ? <div className="inline-error">{result.error}</div> : result.items.length ? result.items.map((item, index) =>
+            <Row key={item.id} className={`search-result ${selected === index ? 'selected' : ''}`} onMouseEnter={() => setSelected(index)}
+              arrow onClick={() => pick(item)}><span className="search-type">{kinds[item.kind]}</span>
+              <span><strong>{item.title}</strong><small>{item.description || item.id}</small></span></Row>) :
+            <Empty icon={Search}>没有匹配的条目。</Empty>}
+    </div>
+  </Modal>;
+}
+
+function useLocation() {
+  const [route, setRoute] = useState(parseLocation);
+  useEffect(() => {
+    const handler = () => setRoute(parseLocation());
+    window.addEventListener('hashchange', handler);
+    return () => window.removeEventListener('hashchange', handler);
+  }, []);
+  return route;
+}
+
+function useWorkspace(project) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const revision = useRef(0);
+  const reload = useCallback(async (signal) => {
+    const request = ++revision.current;
+    try {
+      const result = await getWorkspace(project, signal);
+      if (request === revision.current) { setData(result); setError(''); }
+    } catch (err) {
+      if (request === revision.current && err.name !== 'AbortError') setError(err.message);
+    }
+  }, [project]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const update = () => { if (!document.hidden) reload(controller.signal); };
+    reload(controller.signal);
+    const timer = setInterval(update, 3000);
+    window.addEventListener('focus', update);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      window.removeEventListener('focus', update);
+    };
+  }, [reload]);
+  return { data, error, reload };
+}
+
+export function App() {
+  const route = useLocation();
+  const { data, error, reload } = useWorkspace(route.project);
+  const [editor, edit] = useState(null);
+  const [search, setSearch] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const [toast, setToast] = useState(null);
+  const close = () => edit(null);
+  const go = (page, id = null, project = data?.project.id) => {
+    location.hash = locationFor(page, id, project).slice(1);
+    setMobile(false);
+  };
+
+  const modalOpen = Boolean(editor);
+  useEffect(() => {
+    const handler = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !modalOpen) {
+        event.preventDefault();
+        setSearch((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [modalOpen]);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 4200);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  async function mutate(input, message) {
+    const result = await send({ project: data.project.id, requestId: crypto.randomUUID(), ...input });
+    await reload();
+    if (message) setToast({ message, error: false });
+    return result;
+  }
+
+  async function write(input, message) {
+    try { return await mutate(input, message); }
+    catch (err) { setToast({ message: err.message, error: true }); return null; }
+  }
+
+  function openEntry(item) {
+    if (item.kind === 'proposal') return edit({ mode: 'review', id: item.id });
+    if (item.kind === 'rule') {
+      const rule = data.records.find((record) => record.id === item.id);
+      return go('rules', rule?.projectId === null ? 'global' : 'project');
+    }
+    const page = { batch: 'batches', architecture: 'architecture', interface: 'architecture', resource: 'resources',
+      feedback: 'records', log: 'records' }[item.kind];
+    if (page) go(page, item.id);
+  }
+
+  if (!data || (route.project && data.project.id !== route.project)) {
+    return <main className="loading-screen">
+      <div className="brand-icon"><Terminal size={25} /></div><h1>VibeTool</h1>
+      {error ? <><p>{error}</p><Button onClick={() => { if (route.project) location.hash = '/home'; else reload(); }}>返回工作台</Button></> :
+        <p role="status">正在读取工作区…</p>}
+    </main>;
+  }
+
+  const pageProps = { data, route, go, edit, write, openEntry };
+  const pages = {
+    home: <Workbench {...pageProps} />,
+    batches: <Batches {...pageProps} />,
+    architecture: <Library key={`architecture-${data.project.id}`} {...pageProps} />,
+    resources: <Library key={`resources-${data.project.id}`} resource {...pageProps} />,
+    records: <Records key={data.project.id} {...pageProps} />,
+    rules: <Rules key={data.project.id} {...pageProps} />,
+    connect: <Connection {...pageProps} />,
+  };
+  return <div className="app-shell">
+    {mobile && <button className="mobile-scrim" type="button" aria-label="关闭导航" onClick={() => setMobile(false)} />}
+    <Sidebar key={data.project.id} data={data} page={route.page} go={go} edit={edit} mobile={mobile} />
+    <div className="content-shell">
+      <header className="top-bar">
+        <button type="button" className="icon-button mobile-menu-button" aria-label="打开导航" onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
+        <div className="breadcrumbs"><button type="button" onClick={() => go('home')}>{data.project.name}</button><span aria-hidden="true">/</span><span>{titles[route.page]}</span></div>
+        <button type="button" className="global-search" onClick={() => setSearch(true)}><Search size={21} />
+          <span>搜索任务、模块、资源…</span><kbd>⌘ K</kbd></button>
+      </header>
+      <main className="page-content">{error && <div className="inline-error" role="status">{error}</div>}{pages[route.page]}</main>
+    </div>
+    {editor && <Editor key={editor.mode + (editor.item?.id ?? editor.id ?? '')} editor={editor} data={data} close={close}
+      write={mutate} go={go} openEntry={openEntry} />}
+    {search && <SearchDialog project={data.project.id} onClose={() => setSearch(false)} openEntry={openEntry} />}
+    {toast && <div className={`toast ${toast.error ? 'toast--error' : ''}`} role="status">
+      {toast.error ? <CircleAlert size={20} /> : <Check size={20} />}{toast.message}</div>}
+  </div>;
+}

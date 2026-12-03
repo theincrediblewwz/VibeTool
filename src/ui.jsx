@@ -1,0 +1,79 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, ChevronRight, Copy, FolderOpen, Plus, X } from 'lucide-react';
+import { batchStatus, writeClipboard } from './data.js';
+
+export function Button({ children, icon: Icon, tone = 'secondary', className = '', ...props }) {
+  return <button className={`button button--${tone} ${className}`} type="button" {...props}>{Icon && <Icon size={18} strokeWidth={1.9} />}{children}</button>;
+}
+
+export function TextAction({ children, arrow = false, icon: Icon, ...props }) {
+  return <button className="text-action" type="button" {...props}>{Icon && <Icon size={18} />}{children}{arrow && <ArrowRight size={18} />}</button>;
+}
+
+export function TitleBar({ title, description, action, actionLabel, actionIcon = Plus, children }) {
+  return <header className="title-bar"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>
+    {children}
+    {action && <Button tone="primary" icon={actionIcon} onClick={action}>{actionLabel}</Button>}
+  </header>;
+}
+
+export function Status({ tone = 'neutral', children }) {
+  return <span className={`status status--${tone}`}>{children}</span>;
+}
+
+export function BatchStatus({ batch }) {
+  const [label, tone] = batchStatus(batch);
+  return <Status tone={tone}>{label}</Status>;
+}
+
+export function Empty({ children, icon: Icon = FolderOpen, action }) {
+  return <div className="empty"><Icon size={26} strokeWidth={1.5} /><p>{children}</p>{action}</div>;
+}
+
+export function Command({ command, className = '' }) {
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timeout = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(timeout);
+  }, [copied]);
+  return <div className={`command ${className}`}><code>{command}</code><button type="button" className="icon-button"
+    aria-label={copied ? '已复制' : copyError ? '复制失败，重试' : '复制命令'}
+    title={copied ? '已复制' : copyError ? '复制失败，重试' : '复制命令'}
+    onClick={async () => {
+      try { await writeClipboard(command); setCopied(true); setCopyError(false); }
+      catch { setCopyError(true); }
+    }}>{copied ? <Check size={18} /> : <Copy size={18} />}</button></div>;
+}
+
+export function Row({ children, className = '', arrow = false, ...props }) {
+  return <button className={`item-row ${className}`} type="button" {...props}>{children}{arrow && <ChevronRight size={19} className="row-arrow" />}</button>;
+}
+
+export function Modal({ title, children, onClose, className = '' }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    dialog.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
+    return () => { if (dialog.open) dialog.close(); };
+  }, []);
+  return <dialog ref={ref} className={`modal ${className}`} aria-label={title}
+    onCancel={(event) => { event.preventDefault(); onClose(); }}
+    onClick={(event) => { if (event.target === ref.current) onClose(); }}>
+    <div className="modal-content">
+      <header className="modal-header"><h2>{title}</h2><button type="button" className="icon-button" aria-label="关闭" onClick={onClose}><X size={21} /></button></header>
+      {children}
+    </div>
+  </dialog>;
+}
+
+export function LabeledText({ label, children }) {
+  return <section className="labeled-text"><h3>{label}</h3><div>{children}</div></section>;
+}
+
+export function Tokens({ values, empty }) {
+  if (!values?.length) return empty ? <span className="muted">{empty}</span> : null;
+  return <ul className="tokens">{values.map((value) => <li key={value}><code>{value}</code></li>)}</ul>;
+}
