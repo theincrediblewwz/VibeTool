@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { date, idList, kinds, lines, outcomes, send, stages } from './data.js';
+import { cliConnection, date, idList, kinds, lines, outcomes, send, stages } from './data.js';
 import { ProposalDetail } from './operations.jsx';
 import { Button, Command, Empty, LabeledText, Modal, Status, TextAction } from './ui.jsx';
 
@@ -35,16 +35,34 @@ function Form({ close, label, onSave, archive = false, children }) {
   </form>;
 }
 
+function DirectoryField({ label, name, initial, hint }) {
+  const [directory, setDirectory] = useState(initial ?? '');
+  const choose = window.vibeToolDesktop?.chooseDirectory;
+  return <div className="directory-field">
+    <label className="field"><span>{label}</span>
+      <input name={name} value={directory} onChange={(event) => setDirectory(event.target.value)} />
+      {hint && <small>{hint}</small>}
+    </label>
+    {choose && <Button onClick={async () => {
+      const selected = await choose();
+      if (selected) setDirectory(selected);
+    }}>选择文件夹</Button>}
+  </div>;
+}
+
 function ProjectEditor({ item, write, close, go }) {
   return <Form close={close} label={item ? '保存项目' : '创建项目'} onSave={async (form) => {
     const result = await write({ action: item ? 'update-project' : 'create-project', data: {
       name: value(form, 'name'), repoPath: value(form, 'repoPath'), description: value(form, 'description'),
+      dataPath: value(form, 'dataPath'),
     } }, item ? '项目已更新' : '项目已创建');
     if (result && !item) go('home', null, result.project.id);
     return result;
   }}>
     <Field label="项目名称" name="name" value={item?.name} required autoFocus maxLength={100} />
-    <Field label="仓库绝对路径" name="repoPath" value={item?.repoPath} placeholder="/Users/you/Code/project" />
+    <DirectoryField label="仓库目录" name="repoPath" initial={item?.repoPath} />
+    <DirectoryField label="外部数据目录" name="dataPath" initial={item?.dataPath}
+      hint="可选。绑定仓库后，默认存到仓库下的 .vibetool 目录。" />
     <Field label="项目说明" name="description" value={item?.description} multiline />
   </Form>;
 }
@@ -249,7 +267,7 @@ function Brief({ data, close, openEntry }) {
       {rules.length ? <ul>{rules.map((item) => <li key={item.title}><strong>{item.title}</strong><p className="paragraph">{item.body}</p></li>)}</ul> :
         <p className="muted">此处暂无规则。</p>}
     </LabeledText>)}
-    <Command command={data.project.demo ? `vibetool start -p ${data.project.id}` : 'vibetool start'} />
+    <Command command={data.project.demo ? `vibetool start -p ${data.project.id} ${cliConnection()}` : 'vibetool start'} />
   </div>;
 }
 

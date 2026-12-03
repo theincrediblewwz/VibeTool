@@ -1,17 +1,24 @@
 import { randomBytes } from 'node:crypto';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, resolve, sep } from 'node:path';
+import { tmpdir } from 'node:os';
+import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dispatch, snapshot } from './domain.js';
 import { openStore } from './store.js';
 import { RequestError, requireValue } from './validation.js';
+import { openWorkspace } from './workspace.js';
 
 const cwd = fileURLToPath(new URL('../', import.meta.url));
 const development = process.argv.includes('--dev');
 const port = Number(process.env.VIBETOOL_PORT ?? 4173);
-requireValue(Number.isInteger(port) && port > 0 && port <= 65535, 'VIBETOOL_PORT 无效。');
-const store = openStore(process.env.VIBETOOL_DB ?? resolve(cwd, '.vibetool/workspace.sqlite'));
+requireValue(Number.isInteger(port) && port >= 0 && port <= 65535, 'VIBETOOL_PORT 无效。');
+const home = process.env.VIBETOOL_HOME;
+const legacy = process.env.VIBETOOL_DB ? openStore(process.env.VIBETOOL_DB) : null;
+const workspace = legacy ? {
+  withStore: (_request, use) => use(legacy), close: () => legacy.close(),
+} : openWorkspace(home ?? resolve(cwd, '.vibetool'),
+  process.env.VIBETOOL_LEGACY_DB ?? (home ? undefined : resolve(cwd, '.vibetool/workspace.sqlite')));
 const session = randomBytes(32).toString('hex');
 const maxBodySize = 12 * 1024 * 1024;
 const appRoot = resolve(cwd, development ? 'public' : 'dist');
@@ -50,7 +57,7 @@ function sendFile(req, res, file) {
   else createReadStream(file).pipe(res);
 }
 
-function serveMedia(res, [, project, id]) {
+function serveMedia(store, res, [, project, id]) {
   const resource = store.read().records.find((item) =>
     item.projectId === project && item.id === id && item.kind === 'resource' && !item.archivedAt);
   const file = resource && store.getMedia(project, id);
@@ -65,6 +72,31 @@ function serveMedia(res, [, project, id]) {
   res.end(file.bytes);
 }
 
+function hasSession(req) {
+  return req.headers.cookie?.split(';').some((item) => item.trim() === `vibetool_session=${session}`);
+}
+
+function serveExport(store, res) {
+  requireValue(store.exportTo, '该工作区暂不支持导出项目。', 404);
+  const directory = mkdtempSync(join(tmpdir(), 'vibetool-export-'));
+  const path = join(directory, 'project.sqlite');
+  const cleanup = () => rmSync(directory, { recursive: true, force: true });
+  try {
+    store.exportTo(path);
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': 'attachment; filename="project.sqlite"',
+      'Content-Length': statSync(path).size,
+      'Cache-Control': 'no-store',
+    });
+  } catch (error) { cleanup(); throw error; }
+  const stream = createReadStream(path);
+  stream.once('close', cleanup);
+  stream.once('error', () => res.destroy());
+  res.once('close', () => stream.destroy());
+  stream.pipe(res);
+}
+
 let vite;
 const server = createServer(async (req, res) => {
   try {
@@ -74,19 +106,33 @@ const server = createServer(async (req, res) => {
     requireValue(/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(host), '请通过本机地址打开 VibeTool。', 403);
     const url = new URL(req.url, `http://${host}`);
     if (req.method === 'GET' && url.pathname === '/api/workspace') {
-      return sendJson(res, snapshot(store.read(), url.searchParams.get('project')));
+      const project = url.searchParams.get('project');
+      return workspace.withStore({ project }, (store) => sendJson(res, {
+        ...snapshot(store.read(), project), storageUnavailable: Boolean(store.storageUnavailable),
+        canExport: Boolean(store.exportTo),
+      }), { view: true });
+    }
+    const exportMatch = /^\/api\/export\/([\w-]+)$/.exec(url.pathname);
+    if (req.method === 'GET' && exportMatch) {
+      const source = req.headers['sec-fetch-site'];
+      requireValue(hasSession(req) && (!source || source === 'same-origin'), '请从工作台导出项目。', 403);
+      return workspace.withStore({ project: exportMatch[1] }, (store) => serveExport(store, res));
     }
     const media = /^\/api\/media\/([\w-]+)\/([\w-]+)$/.exec(url.pathname);
-    if (req.method === 'GET' && media) return serveMedia(res, media);
+    if (req.method === 'GET' && media) {
+      return workspace.withStore({ project: media[1] }, (store) => serveMedia(store, res, media));
+    }
     if (req.method === 'POST' && ['/api/ui', '/api/agent'].includes(url.pathname)) {
       const human = url.pathname === '/api/ui';
       const origin = req.headers.origin;
       requireValue(!origin || origin === `http://${host}`, '请求来源与工作区不匹配。', 403);
       if (human) {
-        requireValue(origin === `http://${host}` && req.headers.cookie?.split(';').some((item) => item.trim() === `vibetool_session=${session}`),
+        requireValue(origin === `http://${host}` && hasSession(req),
           '请刷新网页以更新本地会话。', 403);
       }
-      return sendJson(res, dispatch(store, await body(req), human ? 'user' : 'ai'));
+      const request = await body(req);
+      const actor = human ? 'user' : 'ai';
+      return workspace.withStore(request, (store) => sendJson(res, dispatch(store, request, actor)), { actor });
     }
     if (url.pathname.startsWith('/api/')) throw new RequestError('接口不存在。', 404);
     requireValue(['GET', 'HEAD'].includes(req.method), '请求方式无效。', 405);
@@ -109,4 +155,8 @@ if (development) {
   const { createServer: createVite } = await import('vite');
   vite = await createVite({ root: cwd, server: { middlewareMode: true, hmr: { server } } });
 }
-server.listen(port, '127.0.0.1', () => console.log(`VibeTool  http://127.0.0.1:${port}`));
+server.listen(port, '127.0.0.1', () => {
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  console.log(`VibeTool  ${origin}`);
+  process.parentPort?.postMessage({ type: 'ready', origin });
+});

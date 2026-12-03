@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BookOpen, ClipboardList, GitPullRequest, Pencil, Search, Terminal } from 'lucide-react';
 import { LogDetail } from './batches.jsx';
-import { date, kinds, outcomes } from './data.js';
+import { cliConnection, date, kinds, outcomes } from './data.js';
 import { Button, Command, Empty, LabeledText, Row, Status, TextAction, TitleBar } from './ui.jsx';
 
 const decisionStatus = { pending: ['待确认', 'amber'], approved: ['已确认', 'green'], rejected: ['已退回', 'neutral'] };
@@ -133,10 +133,11 @@ export function Connection({ data, edit }) {
         <LabeledText label="项目编号"><code className="id-chip">{project.id}</code></LabeledText>
         {project.repoPath && <LabeledText label="仓库路径"><p className="paragraph">{project.repoPath}</p></LabeledText>}
         <LabeledText label="在 VibeTool 目录注册本地命令"><Command command="npm link" /></LabeledText>
-        <LabeledText label="在项目仓库运行"><Command command={`vibetool link --project ${project.id}`} />
+        <LabeledText label="在项目仓库运行"><Command command={`vibetool link --project ${project.id} ${cliConnection()}`} />
           <p className="muted link-note">开工说明会写入仓库的 AGENTS.md，供后续会话读取。</p></LabeledText>
         <LabeledText label="领取任务"><Command command="vibetool start" /></LabeledText>
         <LabeledText label="查找旧记录与代码入口"><Command command={'vibetool search "预览空白"'} /></LabeledText>
+        {data.canExport && <a className="text-action" href={`/api/export/${project.id}`} download="project.sqlite">导出项目数据库</a>}
       </article>
       <article className="panel record-detail connection-write">
         <header className="section-heading"><h2><GitPullRequest size={23} />写回 VibeTool</h2></header>

@@ -1,0 +1,45 @@
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { packager } from '@electron/packager';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const { values } = parseArgs({ options: {
+  platform: { type: 'string', default: process.platform },
+  arch: { type: 'string', default: process.arch },
+} });
+const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+const staging = await mkdtemp(join(tmpdir(), 'vibetool-desktop-'));
+
+try {
+  await Promise.all(['dist', 'server', 'bin'].map((directory) =>
+    cp(join(root, directory), join(staging, directory), { recursive: true })));
+  await mkdir(join(staging, 'desktop'));
+  await Promise.all(['main.js', 'preload.cjs', 'icon.png'].map((file) =>
+    cp(join(root, 'desktop', file), join(staging, 'desktop', file))));
+  await writeFile(join(staging, 'package.json'), JSON.stringify({
+    name: manifest.name, productName: manifest.productName, version: manifest.version, type: manifest.type, main: manifest.main,
+  }, null, 2));
+
+  const iconExtension = { darwin: 'icns', win32: 'ico' }[values.platform];
+  const outputs = await packager({
+    dir: staging,
+    out: join(root, 'release'),
+    name: 'VibeTool',
+    appBundleId: 'dev.vibetool.desktop',
+    appCategoryType: 'public.app-category.developer-tools',
+    appVersion: manifest.version,
+    executableName: 'VibeTool',
+    platform: values.platform,
+    arch: values.arch,
+    electronVersion: manifest.devDependencies.electron,
+    electronZipDir: process.env.VIBETOOL_ELECTRON_ZIPS ? resolve(process.env.VIBETOOL_ELECTRON_ZIPS) : undefined,
+    icon: iconExtension ? join(root, 'desktop', 'icon.' + iconExtension) : undefined,
+    asar: false,
+    prune: false,
+    overwrite: true,
+  });
+  outputs.forEach((path) => console.log(path));
+} finally { await rm(staging, { recursive: true, force: true }); }

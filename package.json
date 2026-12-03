@@ -1,16 +1,24 @@
 {
   "name": "vibetool",
-  "version": "0.1.0",
+  "productName": "VibeTool",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=24"},
-  "bin": {"vibetool": "./bin/vibetool.js"},
+  "main": "desktop/main.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "vibetool": "./bin/vibetool.js"
+  },
   "scripts": {
     "dev": "node server/index.js --dev",
     "build": "vite build",
     "test": "node --test",
     "start": "node server/index.js",
-    "vibetool": "node bin/vibetool.js"
+    "vibetool": "node bin/vibetool.js",
+    "desktop": "npm run build && electron .",
+    "desktop:package": "npm run build && node desktop/package.js"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.0",
@@ -19,7 +27,9 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@electron/packager": "20.3.1",
     "@vitejs/plugin-react": "^5.0.4",
+    "electron": "45.6.0",
     "vite": "^7.1.2"
   }
 }

@@ -1,5 +1,5 @@
 import { CircleAlert, ClipboardList, FileText, Plus, Terminal } from 'lucide-react';
-import { date, kinds, outcomes, stages } from './data.js';
+import { cliConnection, date, kinds, outcomes, stages } from './data.js';
 import { BatchStatus, Button, Command, Empty, Row, Status, TextAction, TitleBar } from './ui.jsx';
 
 function ActiveBatch({ batch, go, edit }) {
@@ -48,7 +48,7 @@ function Recent({ logs, go }) {
 }
 
 function AgentPanel({ project, go, edit }) {
-  const command = project.demo ? `vibetool start -p ${project.id}` : 'vibetool start';
+  const command = project.demo ? `vibetool start -p ${project.id} ${cliConnection()}` : 'vibetool start';
   return <section className="panel rail-panel agent-panel">
     <h2><span className="terminal-tile"><Terminal size={20} /></span>AI 开工</h2>
     <p>在本地仓库领取当前批次。</p>

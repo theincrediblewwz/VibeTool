@@ -2,7 +2,7 @@
 
 本地项目工作台。把任务批次、设计决策、资源和实际验证记录关联起来，供后续的人和代码助手查找。
 
-## 启动
+## 浏览器使用
 
 在设备上从 GitHub 克隆仓库，进入项目目录。需要 Node.js 24 或更新版本。
 
@@ -13,11 +13,23 @@ npm run dev
 
 打开 [工作台](http://127.0.0.1:4173/)。初次启动带一个「拾光素材库」示例项目。用侧栏的项目切换菜单创建自己的项目。常规启动可运行 `npm run build` 和 `npm start`。运行 `npm test` 可以检查批次流转、写回和重启接续。
 
-每台设备有独立的本地数据。批次、记录和附件保存在项目目录的 `.vibetool/workspace.sqlite`。可通过 `VIBETOOL_DB` 和 `VIBETOOL_PORT` 指定存储路径和端口。
+## 桌面使用
+
+macOS 可以打开已安装的 VibeTool。也可以从源码运行 `npm run desktop`，或用 `npm run desktop:package` 生成当前平台的应用。桌面窗口与浏览器复用同一界面和本机服务。关闭窗口后 AI 命令行仍可接续任务。在应用菜单或托盘选择「退出 VibeTool」可以关闭后台。
+
+平台构建、存储、实测过程和 Windows 接手步骤见 [桌面版交接](docs/desktop/README.md)。
+
+## 项目数据
+
+绑定仓库后，项目流程、架构、资源、任务和附件默认保存在该仓库的 `.vibetool/project.sqlite`。项目可指定外部数据目录。通用法则和项目位置保存在应用数据目录的 `catalog.sqlite`。网页源码版默认使用当前 VibeTool 副本下的 `.vibetool/` 作为应用数据目录，可通过 `VIBETOOL_HOME` 和 `VIBETOOL_PORT` 切换目录和端口。
+
+在「AI 接入」选择「导出项目数据库」可以得到该项目的 SQLite 快照。在另一台设备把快照放入新项目的 `.vibetool/`，或放入独立文件夹作为「外部数据目录」，再从工作台登记这个项目。登记 Git 仓库时，程序会让 Git 在本机忽略默认的数据目录与绑定文件。跨设备的通用法则需要另行带入。
+
+网页源码版首次打开时可以迁移旧的 `.vibetool/workspace.sqlite`。指定了独立应用数据目录的实例可通过 `VIBETOOL_LEGACY_DB` 显式指定旧库。旧库保留供回查。
 
 ## 接入代码助手
 
-在 VibeTool 目录运行一次 `npm link`。到目标仓库运行 `vibetool link --project 项目编号`。编号在「AI 接入」页可以复制。接入命令会写入 `.vibetool.json`，并在目标仓库的 `AGENTS.md` 追加开工说明。任意目录也可用 `vibetool start --project 项目编号` 领取对应项目的任务。
+在 VibeTool 源码目录运行一次 `npm link`。到目标仓库运行「AI 接入」页给出的绑定命令。桌面版使用 `vibetool link --project 项目编号 --desktop`，网页实例用 `--url` 指定它运行的本机地址。接入命令会写入 `.vibetool.json`，并在目标仓库的 `AGENTS.md` 追加开工说明。任意目录也可通过 `vibetool start --project 项目编号` 和相应的实例选项领取任务。
 
 | 操作 | 命令 |
 | --- | --- |

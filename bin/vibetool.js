@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { ignoreVibeToolFiles } from '../server/git-files.js';
+import { desktopOrigin } from '../server/local-paths.js';
 
 const defaultUrl = 'http://127.0.0.1:4173';
 const entry = '<!-- vibetool:start -->\n## VibeTool\n\n开工时，继续队列用 `vibetool start`，点名批次用 `vibetool start --batch ID`。临时任务用 `vibetool start --json -` 提交目标、范围和验收条件，创建修复批次。按任务单里的通用法则、项目流程和验收条件执行。用 `vibetool search` 或 `vibetool get` 查找相关资料，并用 `vibetool write --json -` 保存进展、实际验证结果和反馈。改架构、公共接口或开发规则时先提交提案，等用户确认对应方案后继续。运行 `vibetool help` 可查看数据格式。\n<!-- vibetool:end -->';
@@ -20,7 +22,8 @@ vibetool get ID                    读取一条记录，包含版本号
 vibetool write --json -            从 stdin 接收一条 JSON 操作
 vibetool write --json result.json  读取文件内的一条 JSON 操作
 
-通用选项  --project ID   --url URL   --format json
+通用选项  --project ID   --url URL   --desktop   --format json
+连接桌面  vibetool link --project ID --desktop
 临时任务  vibetool start --json quick.json   文件中提供 { "quick": { "title", "objective", "scope", "acceptance": [] } }
 
 验证通过的回写
@@ -117,7 +120,7 @@ async function main() {
     allowPositionals: true,
     options: {
       project: { type: 'string', short: 'p' }, url: { type: 'string' }, batch: { type: 'string' },
-      json: { type: 'string' }, format: { type: 'string' }, replace: { type: 'boolean' },
+      json: { type: 'string' }, format: { type: 'string' }, replace: { type: 'boolean' }, desktop: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -125,7 +128,11 @@ async function main() {
   if (values.help || command === 'help') return print(help);
   const config = readConfig();
   const project = values.project ?? config.project;
-  const url = values.url ?? process.env.VIBETOOL_URL ?? config.url ?? defaultUrl;
+  if (values.url && values.desktop) fail('请选择 --url 或 --desktop。');
+  const configuredUrl = values.url ?? (values.desktop ? undefined : process.env.VIBETOOL_URL || config.url);
+  const desktop = configuredUrl ? null : desktopOrigin();
+  if (!configuredUrl && !desktop && (values.desktop || config.desktop)) fail('请打开 VibeTool 桌面应用，再运行此命令。');
+  const url = configuredUrl ?? desktop ?? defaultUrl;
   const repo = repository();
   const scope = project ? { project } : { repo };
   if (command === 'link') {
@@ -134,11 +141,12 @@ async function main() {
     const file = join(repo, '.vibetool.json');
     if (existsSync(file) && config.project !== project && !values.replace) fail('仓库已经连接。确认切换时带上 --replace。');
     const instructions = join(repo, 'AGENTS.md');
+    ignoreVibeToolFiles(repo);
     const current = existsSync(instructions) ? readFileSync(instructions, 'utf8') : '';
     if (!current.includes('<!-- vibetool:start -->')) {
       writeFileSync(instructions, [current.trimEnd(), entry].filter(Boolean).join('\n\n') + '\n', 'utf8');
     }
-    writeFileSync(file, json({ project, url }) + '\n', 'utf8');
+    writeFileSync(file, json(desktop ? { project, desktop: true } : { project, url }) + '\n', 'utf8');
     return print(`已连接 ${result.project.name}。固定开工说明已写入 ${instructions}。`);
   }
   if (['start', 'context'].includes(command)) {

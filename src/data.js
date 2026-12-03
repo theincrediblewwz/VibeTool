@@ -4,6 +4,10 @@ const titles = {
 };
 export { titles };
 
+export function cliConnection() {
+  return window.vibeToolDesktop ? '--desktop' : `--url ${location.origin}`;
+}
+
 export const kinds = {
   batch: '批次', architecture: '架构与决策', interface: '公共接口', resource: '资源',
   rule: '规则', log: '工作记录', feedback: '反馈', proposal: '提案',

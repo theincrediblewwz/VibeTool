@@ -199,7 +199,14 @@ export function App() {
         <button type="button" className="global-search" onClick={() => setSearch(true)}><Search size={21} />
           <span>搜索任务、模块、资源…</span><kbd>⌘ K</kbd></button>
       </header>
-      <main className="page-content">{error && <div className="inline-error" role="status">{error}</div>}{pages[route.page]}</main>
+      <main className="page-content">
+        {error && <div className="inline-error" role="status">{error}</div>}
+        {data.storageUnavailable && <div className="inline-error storage-notice">
+          <span>找不到项目数据库。请重新选择包含原数据库的目录。</span>
+          <Button onClick={() => edit({ mode: 'project', item: data.project })}>更新项目位置</Button>
+        </div>}
+        {pages[route.page]}
+      </main>
     </div>
     {editor && <Editor key={editor.mode + (editor.item?.id ?? editor.id ?? '')} editor={editor} data={data} close={close}
       write={mutate} go={go} openEntry={openEntry} />}

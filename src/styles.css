@@ -57,6 +57,10 @@ code, pre, .paragraph { overflow-wrap: anywhere; }
   background: var(--accent); color: var(--ink); border-radius: 10px;
 }
 .brand-icon svg { width: 25px; }
+.directory-field, .storage-notice { display: flex; align-items: flex-start; gap: 10px; }
+.directory-field .field { flex: 1; min-width: 0; }
+.directory-field > button { margin-top: 24px; white-space: nowrap; }
+.storage-notice { align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 16px; }
 .project-control { position: relative; margin-bottom: 23px; }
 .project-trigger {
   display: flex; justify-content: space-between; align-items: center; text-align: left; gap: 8px;

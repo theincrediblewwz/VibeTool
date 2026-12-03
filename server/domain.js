@@ -112,11 +112,14 @@ function updateProject(state, request, project) {
   const input = object(request.data);
   const name = string(input.name, '项目名称', { required: true, max: 100 });
   const repoPath = string(input.repoPath, '仓库路径', { max: 1_000 });
+  const dataPath = string(input.dataPath ?? project?.dataPath, '数据目录', { max: 1_000 });
   requireValue(!repoPath || isAbsolute(repoPath), '请输入绝对仓库路径。');
+  requireValue(!dataPath || isAbsolute(dataPath), '请输入绝对数据目录。');
   const repository = repoPath ? normalize(repoPath) : '';
   requireValue(!repository || !state.projects.some((item) => item.id !== project?.id && item.repoPath === repository),
     '这个仓库已绑定到另一个项目。', 409);
   const fields = { name, repoPath: repository, description: string(input.description, '项目说明', { max: 2_000 }) };
+  if (dataPath || Object.hasOwn(input, 'dataPath')) fields.dataPath = dataPath ? normalize(dataPath) : '';
   if (project) Object.assign(project, fields);
   else {
     project = { id: randomUUID().slice(0, 12), demo: false, currentBatchId: null, nextBatch: 1, createdAt: now(), ...fields };
