@@ -1,0 +1,112 @@
+import { randomBytes } from 'node:crypto';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { dispatch, snapshot } from './domain.js';
+import { openStore } from './store.js';
+import { RequestError, requireValue } from './validation.js';
+
+const cwd = fileURLToPath(new URL('../', import.meta.url));
+const development = process.argv.includes('--dev');
+const port = Number(process.env.VIBETOOL_PORT ?? 4173);
+requireValue(Number.isInteger(port) && port > 0 && port <= 65535, 'VIBETOOL_PORT 无效。');
+const store = openStore(process.env.VIBETOOL_DB ?? resolve(cwd, '.vibetool/workspace.sqlite'));
+const session = randomBytes(32).toString('hex');
+const maxBodySize = 12 * 1024 * 1024;
+const appRoot = resolve(cwd, development ? 'public' : 'dist');
+const mimeTypes = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff': 'font/woff', '.woff2': 'font/woff2',
+};
+
+function sendJson(res, value, status = 200) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(value));
+}
+
+async function body(req) {
+  requireValue(req.headers['content-type']?.split(';')[0] === 'application/json', '请求需要 JSON 内容。', 415);
+  requireValue(Number(req.headers['content-length'] ?? 0) <= maxBodySize, '提交内容过大。', 413);
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of req) {
+    length += chunk.length;
+    if (length > maxBodySize) throw new RequestError('提交内容过大。', 413);
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString()); }
+  catch { throw new RequestError('提交内容不是有效的 JSON。'); }
+}
+
+function sendFile(req, res, file) {
+  const info = statSync(file);
+  res.writeHead(200, {
+    'Content-Type': mimeTypes[extname(file)] ?? 'application/octet-stream',
+    'Content-Length': info.size,
+    'Cache-Control': file.endsWith('.html') ? 'no-store' : 'no-cache',
+  });
+  if (req.method === 'HEAD') res.end();
+  else createReadStream(file).pipe(res);
+}
+
+function serveMedia(res, [, project, id]) {
+  const resource = store.read().records.find((item) =>
+    item.projectId === project && item.id === id && item.kind === 'resource' && !item.archivedAt);
+  const file = resource && store.getMedia(project, id);
+  requireValue(file, '附件不存在。', 404);
+  res.writeHead(200, {
+    'Content-Type': file.mime,
+    'Content-Length': file.bytes.length,
+    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.name).replaceAll("'", '%27')}`,
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    'Cache-Control': 'no-cache',
+  });
+  res.end(file.bytes);
+}
+
+let vite;
+const server = createServer(async (req, res) => {
+  try {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    const host = req.headers.host ?? '';
+    requireValue(/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(host), '请通过本机地址打开 VibeTool。', 403);
+    const url = new URL(req.url, `http://${host}`);
+    if (req.method === 'GET' && url.pathname === '/api/workspace') {
+      return sendJson(res, snapshot(store.read(), url.searchParams.get('project')));
+    }
+    const media = /^\/api\/media\/([\w-]+)\/([\w-]+)$/.exec(url.pathname);
+    if (req.method === 'GET' && media) return serveMedia(res, media);
+    if (req.method === 'POST' && ['/api/ui', '/api/agent'].includes(url.pathname)) {
+      const human = url.pathname === '/api/ui';
+      const origin = req.headers.origin;
+      requireValue(!origin || origin === `http://${host}`, '请求来源与工作区不匹配。', 403);
+      if (human) {
+        requireValue(origin === `http://${host}` && req.headers.cookie?.split(';').some((item) => item.trim() === `vibetool_session=${session}`),
+          '请刷新网页以更新本地会话。', 403);
+      }
+      return sendJson(res, dispatch(store, await body(req), human ? 'user' : 'ai'));
+    }
+    if (url.pathname.startsWith('/api/')) throw new RequestError('接口不存在。', 404);
+    requireValue(['GET', 'HEAD'].includes(req.method), '请求方式无效。', 405);
+    if (url.pathname === '/') res.setHeader('Set-Cookie', `vibetool_session=${session}; HttpOnly; SameSite=Strict; Path=/api`);
+    if (vite) {
+      return vite.middlewares(req, res, () => sendJson(res, { error: '页面不存在。' }, 404));
+    }
+    const file = resolve(appRoot, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+    requireValue(file.startsWith(appRoot + sep) && existsSync(file) && statSync(file).isFile(),
+      url.pathname === '/' ? '请先运行 npm run build。' : '文件不存在。', 404);
+    return sendFile(req, res, file);
+  } catch (error) {
+    if (!(error instanceof RequestError)) console.error(error);
+    if (!res.headersSent) sendJson(res, { error: error instanceof RequestError ? error.message : 'VibeTool 无法处理这次请求。' }, error.status ?? 500);
+    else res.end();
+  }
+});
+
+if (development) {
+  const { createServer: createVite } = await import('vite');
+  vite = await createVite({ root: cwd, server: { middlewareMode: true, hmr: { server } } });
+}
+server.listen(port, '127.0.0.1', () => console.log(`VibeTool  http://127.0.0.1:${port}`));
