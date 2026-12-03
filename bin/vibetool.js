@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { parseArgs } from 'node:util';
+
+const defaultUrl = 'http://127.0.0.1:4173';
+const entry = '<!-- vibetool:start -->\n## VibeTool\n\n开工时，继续队列用 `vibetool start`，点名批次用 `vibetool start --batch ID`。临时任务用 `vibetool start --json -` 提交目标、范围和验收条件，创建修复批次。按任务单里的通用法则、项目流程和验收条件执行。用 `vibetool search` 或 `vibetool get` 查找相关资料，并用 `vibetool write --json -` 保存进展、实际验证结果和反馈。改架构、公共接口或开发规则时先提交提案，等用户确认对应方案后继续。运行 `vibetool help` 可查看数据格式。\n<!-- vibetool:end -->';
+const json = (value) => JSON.stringify(value, null, 2);
+const print = (value) => process.stdout.write(String(value) + '\n');
+const fail = (message) => { throw new Error(message); };
+
+const help = `VibeTool
+
+vibetool link --project ID          连接当前仓库并写入 AI 开工说明
+vibetool start [--batch B-001]      领取一批并输出 Markdown 任务单
+vibetool context                   查看任务单
+vibetool search "预览空白"          搜索任务、模块、资源和记录
+vibetool get ID                    读取一条记录，包含版本号
+vibetool write --json -            从 stdin 接收一条 JSON 操作
+vibetool write --json result.json  读取文件内的一条 JSON 操作
+
+通用选项  --project ID   --url URL   --format json
+临时任务  vibetool start --json quick.json   文件中提供 { "quick": { "title", "objective", "scope", "acceptance": [] } }
+
+验证通过的回写
+  {"action":"finish","batchId":"B-001","executionId":"任务单中的执行编号","outcome":"passed","summary":"实际改动","verification":"执行的验证及结果","files":["src/app.js"]}
+保存进展
+  {"action":"progress","batchId":"B-001","executionId":"任务单中的执行编号","stage":"verify","summary":"当前进展","remaining":"遗留项"}
+写入反馈或资源
+  {"action":"change","op":"create","kind":"feedback","data":{"title":"反馈主题","body":"发现与建议"}}
+更新或归档
+  {"action":"change","op":"update","kind":"resource","id":"条目编号","version":1,"data":{"body":"新的内容"}}
+  {"action":"change","op":"archive","kind":"resource","id":"条目编号","version":1}
+提出规则变更
+  {"action":"change","op":"create","kind":"rule","scope":"project","batchId":"B-001","reason":"原因","impact":"影响","verificationPlan":"验收","data":{"title":"规则","body":"流程"}}
+关键变更会返回待确认提案。重复发送同一写入时可带上同一个 requestId。`;
+
+function repository() {
+  const result = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  return realpathSync(result.status === 0 ? result.stdout.trim() : process.cwd());
+}
+
+function readConfig() {
+  let directory = process.cwd();
+  while (true) {
+    const file = join(directory, '.vibetool.json');
+    if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
+    const parent = dirname(directory);
+    if (directory === parent) return {};
+    directory = parent;
+  }
+}
+
+function readInput(file) {
+  const raw = readFileSync(file === '-' ? 0 : file, 'utf8');
+  const value = JSON.parse(raw);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail('输入须为一个 JSON 对象。');
+  return value;
+}
+
+async function send(url, data) {
+  let endpoint;
+  try { endpoint = new URL('/api/agent', url); }
+  catch { fail('VibeTool 地址格式无效。'); }
+  if (endpoint.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(endpoint.hostname)) {
+    fail('请使用本机 VibeTool 的 HTTP 地址。');
+  }
+  let res;
+  try {
+    res = await fetch(endpoint, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    fail(`无法连接 VibeTool（${url}）。请确认本地工作台正在运行。`);
+  }
+  const result = await res.json();
+  if (!res.ok) fail(result.error ?? `请求失败（${res.status}）。`);
+  return result;
+}
+
+function renderContext(context) {
+  const batch = context.batch;
+  const lines = [`# ${context.project.name} · AI 任务单`, '', context.ruleGuidance];
+  if (context.project.demo) lines.push('示例项目');
+  if (batch) {
+    lines.push('', `## ${batch.id} ${batch.title}`,
+      `目标：${batch.objective}`, `改动范围：${batch.scope}`, '',
+      `执行编号：${batch.execution?.id ?? '领取后生成'}`);
+    if (batch.missing.length) lines.push(`等待前置批次：${batch.missing.join('、')}`);
+    if (batch.steps?.length) lines.push('', '### 执行步骤', ...batch.steps.map((line, index) => (index + 1) + '. ' + line));
+    lines.push('', '### 验收条件', ...batch.acceptance.map((line) => '- ' + line));
+  } else {
+    lines.push('', '当前没有可领取的批次。打开工作台查看任务队列和依赖。');
+    for (const item of context.queueBlockers) {
+      const waiting = [...item.missing.map((id) => '前置批次 ' + id), ...item.pending];
+      lines.push('- ' + item.id + ' ' + item.title + (waiting.length ? ' · 等待 ' + waiting.join('、') : ''));
+    }
+  }
+  for (const [title, rules] of [['通用法则', context.globalRules], ['项目流程', context.projectRules]]) {
+    lines.push('', `### ${title}`, ...rules.map((rule) => `- ${rule.title}：${rule.body}`));
+  }
+  const previous = context.latestProgress;
+  if (previous) lines.push('', '### 最近进展', previous.summary, previous.verification, previous.remaining);
+  if (context.references.length) lines.push('', '### 关联资料',
+    ...context.references.map((reference) => `- ${reference.title}（${reference.id}）${reference.paths.length ? ' · ' + reference.paths.join('、') : ''}`));
+  if (context.pendingProposals.length) lines.push('', '### 待确认的变更',
+    ...context.pendingProposals.map((item) => `- ${item.title}（${item.id}）：${item.reason}`));
+  if (context.approvedProposals.length) lines.push('', '### 已确认的方案',
+    ...context.approvedProposals.map((item) => `- ${item.title}（${item.id}）：${item.reason}。方案：${JSON.stringify(item.patch)}。验证：${item.verificationPlan}`));
+  return lines.join('\n');
+}
+
+async function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      project: { type: 'string', short: 'p' }, url: { type: 'string' }, batch: { type: 'string' },
+      json: { type: 'string' }, format: { type: 'string' }, replace: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  });
+  const [command = 'help', ...args] = positionals;
+  if (values.help || command === 'help') return print(help);
+  const config = readConfig();
+  const project = values.project ?? config.project;
+  const url = values.url ?? process.env.VIBETOOL_URL ?? config.url ?? defaultUrl;
+  const repo = repository();
+  const scope = project ? { project } : { repo };
+  if (command === 'link') {
+    if (!values.project) fail('请用 --project 指定工作台里的项目编号。');
+    const result = await send(url, { action: 'project', project });
+    const file = join(repo, '.vibetool.json');
+    if (existsSync(file) && config.project !== project && !values.replace) fail('仓库已经连接。确认切换时带上 --replace。');
+    const instructions = join(repo, 'AGENTS.md');
+    const current = existsSync(instructions) ? readFileSync(instructions, 'utf8') : '';
+    if (!current.includes('<!-- vibetool:start -->')) {
+      writeFileSync(instructions, [current.trimEnd(), entry].filter(Boolean).join('\n\n') + '\n', 'utf8');
+    }
+    writeFileSync(file, json({ project, url }) + '\n', 'utf8');
+    return print(`已连接 ${result.project.name}。固定开工说明已写入 ${instructions}。`);
+  }
+  if (['start', 'context'].includes(command)) {
+    const input = values.json ? readInput(values.json) : {};
+    const result = await send(url, { ...input, ...scope, action: command, batchId: values.batch ?? input.batchId });
+    return print(values.format === 'json' ? json(result) : renderContext(result));
+  }
+  if (command === 'search') {
+    const { results } = await send(url, { ...scope, action: 'search', query: args.join(' ') });
+    if (values.format === 'json') return print(json(results));
+    return print(results.length ? results.map((item) => `${item.id}\t${item.title}\t${item.description}`).join('\n') : '没有匹配的记录。');
+  }
+  if (command === 'get') {
+    if (!args[0]) fail('请提供记录编号。');
+    const { entry: result } = await send(url, { ...scope, action: 'get', id: args[0] });
+    return print(json(result));
+  }
+  if (command === 'write') {
+    if (!values.json) fail('请用 --json 指定 JSON 文件，或用 --json - 从 stdin 读取。');
+    return print(json(await send(url, { ...readInput(values.json), ...scope })));
+  }
+  fail('未知命令。运行 vibetool help 查看用法。');
+}
+
+try { await main(); }
+catch (error) {
+  process.stderr.write(error.message + '\n');
+  process.exitCode = 1;
+}
