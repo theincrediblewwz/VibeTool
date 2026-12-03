@@ -61,6 +61,7 @@ export function seed() {
       record('rule-goal', 'rule', '先明确目标和验收条件', '开工前读取本批目标、可改范围、前置依赖和验收条件。日常 Bug 先复现，再定位实现。', { projectId: null, category: '开工' }),
       record('rule-evidence', 'rule', '完成后保存验证证据', '收工时记录实际改动、执行过的验证、结果和遗留项。验收通过后将批次标为完成。', { projectId: null, category: '验收' }),
       record('rule-review', 'rule', '关键变更需要确认', '改变模块职责或依赖、公共接口契约或开发规则时，先提交提案，获确认后再执行。', { projectId: null, category: '变更' }),
+      record('rule-ui-design', 'rule', 'UI 先做功能布局和概念图', '新增或调整界面时，先明确用户要完成的操作、需要的功能和信息布局，出一版概念图后再实现。实现后用真实任务检查界面是否清晰、好看、好用。', { projectId: null, category: '前端设计' }),
       record('rule-import', 'rule', '导入问题先核对预览路径', '先用本地图片样本复现。沿导入模块、地址解析和预览组件核对实际数据，并覆盖失败分支。', { category: '排查' }),
       record('rule-test', 'rule', '资源改动覆盖键盘和失败状态', '涉及资源卡片或预览时，验证键盘操作、读取失败提示和关闭后的焦点位置。', { category: '回归' }),
       record('import-module', 'architecture', '导入模块', '负责识别文件类型、校验输入并构造素材记录。预览模块消费导入输出。', {

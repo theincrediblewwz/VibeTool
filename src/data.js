@@ -43,7 +43,27 @@ export function locationFor(page, id, project) {
 }
 
 export async function getWorkspace(project, signal) {
-  return jsonFetch('/api/workspace' + (project ? '?project=' + encodeURIComponent(project) : ''), { signal });
+  const params = new URLSearchParams({ view: 'compact' });
+  if (project) params.set('project', project);
+  return jsonFetch(`/api/workspace?${params}`, { signal });
+}
+
+export function getHistory(options, signal) {
+  const params = new URLSearchParams(Object.entries(options).filter(([, value]) => value));
+  return jsonFetch(`/api/history?${params}`, { signal });
+}
+
+export function groupBatches(batches) {
+  const goals = new Map();
+  for (const batch of batches) {
+    const goal = batch.goal || '待归入目标';
+    const phase = batch.phase || '工作批次';
+    if (!goals.has(goal)) goals.set(goal, new Map());
+    const phases = goals.get(goal);
+    if (!phases.has(phase)) phases.set(phase, []);
+    phases.get(phase).push(batch);
+  }
+  return [...goals];
 }
 
 export function send(data, signal) {

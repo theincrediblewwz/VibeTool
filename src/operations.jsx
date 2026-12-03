@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { BookOpen, ClipboardList, GitPullRequest, Pencil, Search, Terminal } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { BookOpen, ClipboardList, Clock, Folder, GitPullRequest, Pencil, Search, Terminal } from 'lucide-react';
 import { LogDetail } from './batches.jsx';
-import { cliConnection, date, kinds, outcomes } from './data.js';
+import { cliConnection, date, groupBatches, kinds, outcomes } from './data.js';
+import { HistoryFolder, HistoryPager, HistoryStatus, useHistory } from './history.jsx';
 import { Button, Command, Empty, LabeledText, Row, Status, TextAction, TitleBar } from './ui.jsx';
 
 const decisionStatus = { pending: ['待确认', 'amber'], approved: ['已确认', 'green'], rejected: ['已退回', 'neutral'] };
@@ -85,53 +86,135 @@ export function Rules({ data, route, go, edit, write }) {
   </>;
 }
 
-const matchesWorkRecord = (item, query) =>
-  [item.title, item.body, item.summary, item.verification, ...(item.files ?? [])].join(' ').toLowerCase().includes(query.trim().toLowerCase());
+function RecordRows({ items, selectedId, pick }) {
+  return items.map((item) => <Row key={item.id} className={`side-row library-row ${selectedId === item.id ? 'selected' : ''}`}
+    aria-current={selectedId === item.id ? 'true' : undefined} onClick={() => pick(item.id)}>
+    <span className="resource-icon"><ClipboardList size={18} /></span>
+    <span><strong>{item.title}</strong><small>{item.batchId ? `${item.batchId} · ` : ''}{date(item.createdAt)}</small></span>
+  </Row>);
+}
+
+function BatchHistory({ group, project, revision, selectedId, pick }) {
+  const [page, setPage] = useState(1);
+  const history = useHistory({ project, revision, batch: group.id, page });
+  return <div className="history-branch">
+    <div className="history-scroll" aria-busy={history.loading}>
+      <RecordRows items={history.result?.logs ?? []} selectedId={selectedId} pick={pick} />
+      <HistoryStatus request={history} />
+    </div>
+    <HistoryPager request={history} label={`${group.title} 分页`} onPage={setPage} />
+  </div>;
+}
+
+function HistoryTree({ project, history, selectedId, pick }) {
+  const [openBatch, setOpenBatch] = useState(null);
+  const groups = history?.groups ?? [];
+  const unassigned = groups.find((group) => group.id === 'unassigned');
+  const goals = groupBatches(groups.filter((group) => group !== unassigned));
+  const count = (batches) => batches.reduce((total, batch) => total + batch.count, 0);
+  function renderBatch(group) {
+    const title = group === unassigned ? group.title : `${group.id} ${group.title}${group.archived ? '（已归档）' : ''}`;
+    return <HistoryFolder key={group.id} title={title} count={group.count} open={openBatch === group.id}
+      onOpen={(open) => setOpenBatch(open ? group.id : null)}>
+      <BatchHistory group={group} project={project} revision={history.revision} selectedId={selectedId} pick={pick} />
+    </HistoryFolder>;
+  }
+  if (!groups.length) return <p className="quiet-empty">还没有执行记录。</p>;
+  return <div className="history-tree history-scroll">
+    {goals.map(([goal, phases]) => <HistoryFolder key={goal} title={goal} count={count([...phases.values()].flat())}>
+      {[...phases].map(([phase, batches]) => <HistoryFolder key={phase} title={phase} count={count(batches)}>
+        {batches.map(renderBatch)}
+      </HistoryFolder>)}
+    </HistoryFolder>)}
+    {unassigned && renderBatch(unassigned)}
+  </div>;
+}
 
 export function Records({ data, route, go, edit, openFile }) {
-  const [filter, setFilter] = useState(() => ({ recordId: route.id, query: '' }));
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [mode, setMode] = useState('recent');
+  const list = useRef(null);
   const feedbackView = route.id === 'feedback' || data.records.some((item) => item.kind === 'feedback' && item.id === route.id);
-  const all = feedbackView ? data.records.filter((item) => item.kind === 'feedback').toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)) : data.logs;
-  const target = all.find((item) => item.id === route.id);
-  let { query } = filter;
-  if (filter.recordId !== route.id) {
-    if (target && !matchesWorkRecord(target, query)) query = '';
-    setFilter({ recordId: route.id, query });
+  const term = query.trim();
+  const folders = !feedbackView && mode === 'folders' && !term;
+  const request = useHistory({ project: data.project.id, query: term, focus: route.id ?? '', page,
+    enabled: !feedbackView && (!folders || Boolean(route.id)), detail: folders, revision: data.history?.revision });
+  const feedback = feedbackView ? data.records.filter((item) => item.kind === 'feedback')
+    .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)) : [];
+  const filtered = feedback.filter((item) => [item.title, item.body].join(' ').toLowerCase().includes(term.toLowerCase()));
+  const target = feedback.find((item) => item.id === route.id);
+  const selected = feedbackView ? target ?? filtered[0] : request.result?.selected;
+  const rows = feedbackView ? filtered : request.result?.logs ?? [];
+  useEffect(() => {
+    const container = list.current;
+    const row = route.id && container?.querySelector('[aria-current="true"]');
+    if (!row) return;
+    const bounds = container.getBoundingClientRect();
+    const current = row.getBoundingClientRect();
+    if (current.top < bounds.top) container.scrollTop += current.top - bounds.top;
+    else if (current.bottom > bounds.bottom) container.scrollTop += current.bottom - bounds.bottom;
+  }, [route.id, request.result]);
+  if (term && route.id && selected?.id === route.id && !rows.some((item) => item.id === route.id)) {
+    // An explicit link can come from anywhere in the workspace, including another filter.
+    setQuery('');
+    setPage(1);
   }
-  const setQuery = (value) => setFilter({ recordId: route.id, query: value });
   function updateQuery(value) {
     setQuery(value);
-    if (target && !matchesWorkRecord(target, value)) go('records', feedbackView ? 'feedback' : null);
+    goToPage(1);
   }
-  const filtered = all.filter((item) => matchesWorkRecord(item, query));
-  const selected = filtered.find((item) => item.id === route.id) ?? filtered[0];
+  function goToPage(number) {
+    setPage(number);
+    if (route.id) go('records', feedbackView ? 'feedback' : null);
+  }
+  function switchTab(id) {
+    setQuery('');
+    setPage(1);
+    go('records', id);
+  }
+  function switchMode(value) {
+    setQuery('');
+    setPage(1);
+    setMode(value);
+  }
+  const pick = (id) => go('records', id);
   return <>
     <TitleBar title="工作记录" actionLabel="添加反馈" action={() => edit({ mode: 'entry', kind: 'feedback' })} />
-    <div className="split-layout library-layout">
-      <aside className="panel side-list">
+    <div className="split-layout history-layout">
+      <aside className="panel side-list history-panel">
         <div className="tabs record-tabs">
-          <button type="button" className={!feedbackView ? 'selected' : ''} aria-pressed={!feedbackView} onClick={() => { setQuery(''); go('records'); }}>执行历史</button>
+          <button type="button" className={!feedbackView ? 'selected' : ''} aria-pressed={!feedbackView} onClick={() => switchTab(null)}>执行历史</button>
           <button type="button" className={feedbackView ? 'selected' : ''} aria-pressed={feedbackView}
-            onClick={() => { setQuery(''); go('records', 'feedback'); }}>反馈</button>
+            onClick={() => switchTab('feedback')}>反馈</button>
         </div>
         <div className="library-controls"><label className="inline-search"><Search size={17} />
-          <input aria-label="搜索工作记录" placeholder="搜索记录或文件…" value={query} onChange={(event) => updateQuery(event.target.value)} /></label></div>
-        {filtered.map((item) => <Row key={item.id} className={`side-row library-row ${selected?.id === item.id ? 'selected' : ''}`}
-          aria-current={selected?.id === item.id ? 'true' : undefined} onClick={() => go('records', item.id)}>
-          <span className="resource-icon"><ClipboardList size={18} /></span>
-          <span><strong>{item.title}</strong><small>{item.batchId ?? '反馈'} · {date(item.createdAt)}</small></span>
-        </Row>)}
-        {!filtered.length && <Empty icon={ClipboardList}>{all.length ? '没有匹配的记录。' : '还没有这类记录。'}</Empty>}
+          <input aria-label="搜索工作记录" placeholder={feedbackView ? '搜索反馈…' : '搜索全部记录或文件路径…'} maxLength={600}
+            value={query} onChange={(event) => updateQuery(event.target.value)} /></label>
+          {!feedbackView && <div className="history-modes" aria-label="浏览记录方式">
+            <Button icon={Clock} aria-pressed={!folders} onClick={() => switchMode('recent')}>最近记录</Button>
+            <Button icon={Folder} aria-pressed={folders} onClick={() => switchMode('folders')}>按批次</Button>
+          </div>}
+        </div>
+        {folders ? <HistoryTree project={data.project.id} history={data.history} selectedId={selected?.id} pick={pick} /> : <>
+          <div className="history-scroll" ref={list} aria-busy={Boolean(request.loading)}>
+            <RecordRows items={rows} selectedId={selected?.id} pick={pick} />
+            {!rows.length && <HistoryStatus request={request} empty={term ? '没有匹配的记录。' : feedbackView ? '还没有反馈。' : '还没有执行记录。'} />}
+          </div>
+          <HistoryPager request={request} onPage={goToPage} />
+        </>}
       </aside>
       {selected ? <article className="panel record-detail">
-        <header className="record-header"><div><div className="detail-meta"><Status>{outcomes[selected.outcome] ?? (feedbackView ? '反馈' : '进展')}</Status></div>
+        <header className="record-header"><div><div className="detail-meta"><Status tone={selected.outcome === 'passed' ? 'green' : selected.outcome === 'failed' ? 'red' : 'neutral'}>
+          {outcomes[selected.outcome] ?? (feedbackView ? '反馈' : '进展')}</Status></div>
           <h2>{selected.title}</h2></div>
           {feedbackView ? <Button icon={Pencil} onClick={() => edit({ mode: 'entry', kind: 'feedback', item: selected })}>编辑</Button> :
             data.batches.some((batch) => batch.id === selected.batchId) && <TextAction arrow onClick={() => go('batches', selected.batchId)}>查看 {selected.batchId}</TextAction>}
         </header>
         {feedbackView ? <><div className="detail-meta"><time>{date(selected.createdAt, true)}</time><span>{selected.actor === 'ai' ? 'AI' : '手动记录'}</span></div>
-          <p className="paragraph feedback-body">{selected.body}</p></> : <LogDetail log={selected} openFile={openFile} />}
-      </article> : <div className="panel"><Empty>选择一条记录查看详情。</Empty></div>}
+          <p className="paragraph feedback-body">{selected.body}</p></> : <LogDetail log={selected} openFile={openFile} showStatus={false} />}
+      </article> : <div className="panel"><HistoryStatus request={{ loading: request.loading }}
+        empty={route.id && !feedbackView && !request.error ? '找不到这条记录。' : '选择一条记录查看详情。'} /></div>}
     </div>
   </>;
 }
@@ -149,7 +232,9 @@ export function Connection({ data, edit }) {
         <LabeledText label="在项目仓库运行"><Command command={`vibetool link --project ${project.id} ${cliConnection()}`} />
           <p className="muted link-note">开工说明会写入仓库的 AGENTS.md，供后续会话读取。</p></LabeledText>
         <LabeledText label="领取任务"><Command command="vibetool start" /></LabeledText>
-        <LabeledText label="查找旧记录与代码入口"><Command command={'vibetool search "预览空白"'} /></LabeledText>
+        <LabeledText label="查看当前任务和开发规则"><Command command="vibetool context" /></LabeledText>
+        <LabeledText label="按关键词或文件路径搜索整个项目"><Command command={'vibetool search "src/preview/resolve.ts"'} /></LabeledText>
+        <LabeledText label="用搜索结果的编号打开详情"><Command command="vibetool get 记录编号" /></LabeledText>
         {data.canExport && <a className="text-action" href={`/api/export/${project.id}`} download="project.sqlite">导出项目数据库</a>}
       </article>
       <article className="panel record-detail connection-write">

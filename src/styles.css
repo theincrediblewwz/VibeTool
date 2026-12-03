@@ -218,15 +218,39 @@ kbd { margin-left: auto; font: 500 13px / 1.1 var(--mono); color: #4c5365; backg
 
 .split-layout, .rules-layout, .connection-layout { display: grid; align-items: start; grid-template-columns: minmax(220px, 1fr) minmax(0, 2.95fr); gap: 15px; }
 .library-layout { grid-template-columns: minmax(230px, 1fr) minmax(0, 2.25fr); }
+.split-layout.history-layout { grid-template-columns: minmax(275px, 1fr) minmax(0, 1.65fr); }
 .rules-layout { grid-template-columns: minmax(0, 1.85fr) minmax(260px, 1fr); }
 .connection-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .side-list { overflow: hidden; min-height: min(560px, 59vh); }
-.goal-group { padding: 14px 11px; }
-.goal-group + .goal-group { border-top: 1px solid var(--line-soft); }
-.goal-title { padding: 5px 10px 11px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.phase-group + .phase-group { margin-top: 12px; }
-.phase-group h2 { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 15px; font-weight: 670; }
-.phase-group h2 svg { flex: none; }
+.side-list.history-panel, .side-list.task-tree { min-height: 0; }
+.history-panel .library-controls { border-bottom: 1px solid var(--line-soft); }
+.history-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.history-modes .button { justify-content: center; min-height: 37px; padding: 5px 8px; font-size: 14px; }
+.history-modes .button[aria-pressed="true"] { background: var(--highlight); border-color: #e5cd6e; }
+.history-scroll { max-height: clamp(220px, 55vh, 700px); overflow: auto; scrollbar-gutter: stable; }
+.history-tree { padding: 5px 9px 9px; }
+.history-folder { min-width: 0; }
+.history-folder .history-folder { margin-left: 12px; }
+.history-folder > summary { display: flex; align-items: center; gap: 7px; min-height: 40px;
+  padding: 5px 7px; list-style: none; border-radius: 6px; font-size: 14px; font-weight: 650; cursor: pointer; }
+.history-folder > summary::-webkit-details-marker { display: none; }
+.history-folder > summary:hover, .history-folder[open] > summary { background: #eef0f6; }
+.history-folder > summary svg { flex: none; }
+.history-folder[open] > summary .folder-chevron { transform: rotate(90deg); }
+.history-folder > summary > span { flex: 1; overflow-wrap: anywhere; min-width: 0; }
+.history-folder > summary > small { flex: none; color: var(--muted); font-size: 12px; font-weight: 520; font-variant-numeric: tabular-nums; }
+.history-branch { margin: 4px 0 6px 12px; border-left: 1px solid var(--line); }
+.history-branch .history-scroll { max-height: clamp(140px, calc(55vh - 192px), 370px); }
+.history-scroll .side-row:focus-visible, .history-folder > summary:focus-visible { outline-offset: -2px; }
+.history-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+  border-top: 1px solid var(--line); padding: 9px 10px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.history-pager .button { padding: 4px 7px; min-height: 32px; gap: 4px; font-size: 13px; }
+.history-pager .button svg { width: 15px; height: 15px; }
+.pager-next svg { order: 1; }
+.history-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px; }
+.task-tree .side-row { margin-left: 10px; width: calc(100% - 10px); }
+.history-layout .log-detail { max-width: 74ch; }
+.history-layout .log-detail .labeled-text { margin-top: 15px; }
 .side-row { padding: 11px 9px; border-bottom: 1px solid var(--line-soft); border-radius: 0; }
 .side-row.selected { background: #fff2bd; border-bottom-color: transparent; box-shadow: inset 3px 0 #2d2830; border-radius: 7px; }
 .side-row code { font-size: 13px; color: #303443; flex: none; }
@@ -427,6 +451,12 @@ kbd { margin-left: auto; font: 500 13px / 1.1 var(--mono); color: #4c5365; backg
   .title-bar .button svg { width: 18px; height: 18px; }
   .title-bar p { font-size: 14px; }
   .sidebar nav .nav-link { min-height: 48px; }
+}
+@media (max-width: 690px) {
+  .split-layout.history-layout { grid-template-columns: minmax(0, 1fr); }
+  .side-list.history-panel { max-height: none; }
+  .history-scroll { max-height: min(37vh, 360px); }
+  .history-branch .history-scroll { max-height: max(120px, calc(37vh - 176px)); }
 }
 @media (max-width: 570px) {
   .dashboard-rail, .connection-layout, .split-layout, .batch-detail-grid { grid-template-columns: 1fr; }

@@ -1,25 +1,14 @@
-import { CheckSquare, ClipboardList, FileText, GitBranch, Layers3, Pencil, Play, Search, Target } from 'lucide-react';
-import { date, outcomes } from './data.js';
+import { useState } from 'react';
+import { CheckSquare, ClipboardList, FileText, Layers3, Pencil, Play, Search, Target } from 'lucide-react';
+import { date, groupBatches, outcomes } from './data.js';
+import { HistoryFolder, HistoryPager, HistoryStatus, useHistory } from './history.jsx';
 import { BatchStatus, Button, Empty, LabeledText, Row, Status, TextAction, TitleBar } from './ui.jsx';
 
-function group(batches) {
-  const goals = new Map();
-  for (const batch of batches) {
-    const goal = batch.goal || '待归入目标';
-    const phase = batch.phase || '工作批次';
-    if (!goals.has(goal)) goals.set(goal, new Map());
-    const phases = goals.get(goal);
-    if (!phases.has(phase)) phases.set(phase, []);
-    phases.get(phase).push(batch);
-  }
-  return [...goals];
-}
-
-export function LogDetail({ log, openFile }) {
+export function LogDetail({ log, openFile, showStatus = true }) {
   return <div className="log-detail">
     <div className="detail-meta"><time>{date(log.createdAt, true)}</time>
       <span>{log.actor === 'ai' ? 'AI' : '手动记录'}</span>
-      <Status tone={log.outcome === 'passed' ? 'green' : log.outcome === 'failed' ? 'red' : 'neutral'}>{outcomes[log.outcome] ?? '进展'}</Status>
+      {showStatus && <Status tone={log.outcome === 'passed' ? 'green' : log.outcome === 'failed' ? 'red' : 'neutral'}>{outcomes[log.outcome] ?? '进展'}</Status>}
     </div>
     <LabeledText label={log.kind === 'progress' ? '当前进展' : '实际改动'}><p className="paragraph">{log.summary}</p></LabeledText>
     {log.verification && <LabeledText label="验证结果"><p className="paragraph">{log.verification}</p></LabeledText>}
@@ -37,8 +26,10 @@ function BatchCell({ icon: Icon, label, children }) {
 }
 
 function BatchDetail({ batch, data, go, edit, write, openEntry, openFile }) {
+  const [page, setPage] = useState(1);
+  const history = useHistory({ project: data.project.id, batch: batch.id, page, timeline: true, revision: data.history?.revision });
+  const logs = history.result?.logs ?? [];
   const related = batch.refs.map((ref) => data.records.find((record) => record.id === ref)).filter(Boolean);
-  const logs = data.logs.filter((item) => item.batchId === batch.id);
   const running = batch.status === 'running' && batch.execution;
   const past = data.proposals.filter((item) => item.batchId === batch.id && item.status === 'approved');
   return <article className="panel record-detail batch-detail">
@@ -76,7 +67,8 @@ function BatchDetail({ batch, data, go, edit, write, openEntry, openFile }) {
         </div>
       </header>
       {logs.length ? <ol className="timeline">{logs.map((log) => <li key={log.id}><LogDetail log={log} openFile={openFile} /></li>)}</ol> :
-        <div className="quiet-empty">中途保存的进展和收工验收会显示在这里。</div>}
+        <HistoryStatus request={history} empty="中途保存的进展和收工验收会显示在这里。" />}
+      <HistoryPager request={history} label="批次执行记录分页" onPage={setPage} />
     </section>
   </article>;
 }
@@ -84,24 +76,26 @@ function BatchDetail({ batch, data, go, edit, write, openEntry, openFile }) {
 export function Batches({ data, route, go, edit, write, openEntry, openFile }) {
   const id = route.id ?? data.project.currentBatchId ?? data.nextBatchId;
   const selected = data.batches.find((item) => item.id === id) ?? data.batches[0];
-  const grouped = group(data.batches);
+  const grouped = groupBatches(data.batches);
   return <>
     <TitleBar title="任务路线" actionLabel="新建批次" action={() => edit({ mode: 'batch' })} />
     {selected ? <div className="split-layout">
-      <aside className="panel side-list">
-        {grouped.map(([goal, phases]) => <div className="goal-group" key={goal}>
-          <div className="goal-title" title={goal}>{goal}</div>
-          {[...phases].map(([phase, batches]) => <section key={phase} className="phase-group">
-            <h2><GitBranch size={17} />{phase}</h2>
-            {batches.map((batch) => <Row key={batch.id} aria-current={selected.id === batch.id ? 'true' : undefined}
-              className={`side-row ${selected.id === batch.id ? 'selected' : ''}`}
-              onClick={() => go('batches', batch.id)}>
-              <code>{batch.id}</code><span>{batch.title}</span>
-            </Row>)}
-          </section>)}
-        </div>)}
+      <aside className="panel side-list history-tree task-tree">
+        {grouped.map(([goal, phases]) => {
+          const groups = [...phases].map(([phase, batches]) => ({ phase, batches, active: batches.includes(selected) }));
+          const active = groups.some((group) => group.active);
+          return <HistoryFolder key={`${goal}:${active}`} title={goal} defaultOpen={active}>
+            {groups.map(({ phase, batches, active: phaseActive }) => <HistoryFolder key={`${phase}:${phaseActive}`} title={phase} defaultOpen={phaseActive}>
+              {batches.map((batch) => <Row key={batch.id} aria-current={selected.id === batch.id ? 'true' : undefined}
+                className={`side-row ${selected.id === batch.id ? 'selected' : ''}`}
+                onClick={() => go('batches', batch.id)}>
+                <code>{batch.id}</code><span>{batch.title}</span>
+              </Row>)}
+            </HistoryFolder>)}
+          </HistoryFolder>;
+        })}
       </aside>
-      <BatchDetail batch={selected} data={data} edit={edit} go={go} write={write} openEntry={openEntry} openFile={openFile} />
+      <BatchDetail key={`${data.project.id}:${selected.id}`} batch={selected} data={data} edit={edit} go={go} write={write} openEntry={openEntry} openFile={openFile} />
     </div> : <div className="panel"><Empty icon={ClipboardList}>还没有批次。新建一批后，可以按长期目标和阶段查看。</Empty></div>}
   </>;
 }

@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dispatch, snapshot } from './domain.js';
+import { dispatch, readHistory, snapshot } from './domain.js';
 import { openStore } from './store.js';
 import { RequestError, requireValue } from './validation.js';
 import { openWorkspace } from './workspace.js';
@@ -109,10 +109,20 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://${host}`);
     if (req.method === 'GET' && url.pathname === '/api/workspace') {
       const project = url.searchParams.get('project');
+      const compact = url.searchParams.get('view') === 'compact';
       return workspace.withStore({ project }, (store) => sendJson(res, {
-        ...snapshot(store.read(), project), storageUnavailable: Boolean(store.storageUnavailable),
+        ...snapshot(store.read(), project, { compact }), storageUnavailable: Boolean(store.storageUnavailable),
         canExport: Boolean(store.exportTo),
       }), { view: true });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/history') {
+      const params = url.searchParams;
+      const options = {
+        project: params.get('project'), batch: params.get('batch'), query: params.get('query'),
+        page: params.get('page'), focus: params.get('focus'), detailOnly: params.get('detail') === '1',
+        timeline: params.get('timeline') === '1',
+      };
+      return workspace.withStore(options, (store) => sendJson(res, readHistory(store.read(), options)));
     }
     const exportMatch = /^\/api\/export\/([\w-]+)$/.exec(url.pathname);
     if (req.method === 'GET' && exportMatch) {

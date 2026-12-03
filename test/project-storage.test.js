@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { dispatch, snapshot } from '../server/domain.js';
+import { dispatch, readHistory, snapshot } from '../server/domain.js';
 import { openStore, workspaceTables } from '../server/store.js';
 import { openWorkspace } from '../server/workspace.js';
 
@@ -34,6 +34,25 @@ function readFile(databasePath, read) {
   try { return read(workspaceTables(database, 'main', false), database); }
   finally { database.close(); }
 }
+
+test('已打开的历史在另一工作区连接写入后能读到新记录', (t) => {
+  const home = join(fixture(t), 'application');
+  const reader = openWorkspace(home);
+  const writer = openWorkspace(home);
+  try {
+    const project = register(reader, '共享目录历史');
+    const read = () => reader.withStore({ project }, (store) => readHistory(store.read(), { project }));
+    const batch = claim((input) => request(writer, input), project, '一个任务');
+    assert.equal(read().total, 0);
+
+    const input = { action: 'progress', project, batchId: batch.id, executionId: batch.execution.id };
+    const first = request(writer, { ...input, summary: '第二个连接回写' }).log;
+    assert.equal(read().selected.id, first.id);
+    const second = request(reader, { ...input, summary: '当前连接再次回写' }).log;
+    assert.equal(read().total, 2);
+    assert.equal(read().selected.id, second.id);
+  } finally { writer.close(); reader.close(); }
+});
 
 test('两个仓库各自领批和写回，通用法则跨项目生效，重启后仍可接续', (t) => {
   const root = fixture(t);

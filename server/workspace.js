@@ -69,6 +69,14 @@ function projectData(tables, id) {
   return data;
 }
 
+// Account for writes by another process, including changes that have not been checkpointed.
+function storageStamp(path) {
+  return ['', '-wal', '-journal'].map((suffix) => {
+    const file = statSync(path + suffix, { bigint: true, throwIfNoEntry: false });
+    return file ? `${file.dev}:${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}` : '-';
+  }).join('|');
+}
+
 function ensureDataDirectory(home, project) {
   const directory = dirname(projectDatabase(home, project));
   const parent = project.dataPath || project.repoPath;
@@ -127,6 +135,19 @@ export function openWorkspace(root, legacyPath) {
   const catalog = workspaceTables(database);
   try { initializeWorkspace(database, catalog, home, legacyPath); }
   catch (error) { database.close(); throw error; }
+  const projectCache = new Map();
+
+  function readProject(files, id, path) {
+    const stamp = storageStamp(path);
+    const cached = projectCache.get(path);
+    projectCache.delete(path);
+    const data = cached?.stamp === stamp && cached.id === id ? cached.data : projectData(files, id);
+    if (stamp === storageStamp(path)) {
+      projectCache.set(path, { stamp, id, data });
+      if (projectCache.size > 2) projectCache.delete(projectCache.keys().next().value);
+    }
+    return data;
+  }
 
   function withStore(request, run, { view = false, actor } = {}) {
     const initial = catalog.read();
@@ -144,15 +165,15 @@ export function openWorkspace(root, legacyPath) {
       const storageUnavailable = registered && !files;
       requireValue(!storageUnavailable || view || (actor === 'user' && request.action === 'update-project'),
         '找不到项目数据库。请从工作台重新选择项目目录。', 404);
-      function read(shared = catalog.read()) {
-        return combinedState(shared, files && projectData(files, registered.id));
+      function read() {
+        return combinedState(catalog.read(), files && readProject(files, registered.id, originalPath));
       }
       return run({
         storageUnavailable: Boolean(storageUnavailable),
         read,
         getMedia: (id, record) => files?.getMedia(id, record),
         exportTo: files && ((destination) => {
-          projectData(files, registered.id);
+          readProject(files, registered.id, originalPath);
           database.prepare('VACUUM current INTO ?').run(destination);
         }),
         changeMedia: (id, record, file) => files.changeMedia(id, record, file),
@@ -162,13 +183,15 @@ export function openWorkspace(root, legacyPath) {
           const latest = registered && shared.projects.find(({ id }) => id === registered.id);
           requireValue(!registered || (latest && projectDatabase(home, latest) === originalPath),
             '项目位置已变更，请重试。', 409);
-          const state = read(shared);
+          projectCache.delete(originalPath);
+          const state = combinedState(shared, files && projectData(files, registered.id));
           const result = change(state);
           const project = registered
             ? state.projects.find(({ id }) => id === registered.id)
             : state.projects.find(({ id }) => !shared.projects.some((entry) => entry.id === id));
           if (project) {
             const path = projectDatabase(home, project);
+            projectCache.delete(path);
             if (files && path === originalPath) files.save(projectState(state, project));
             else {
               const alreadyExists = existsSync(path);
@@ -201,5 +224,5 @@ export function openWorkspace(root, legacyPath) {
     }
   }
 
-  return { withStore, close: () => database.close() };
+  return { withStore, close: () => { projectCache.clear(); database.close(); } };
 }

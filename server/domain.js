@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isAbsolute, normalize } from 'node:path';
+import { foldPath, historyFor, historyPage, historySummary, logSearchText } from './history.js';
 import { attachment, list, object, requireValue, string, webLink } from './validation.js';
 
 const protectedKinds = new Set(['architecture', 'interface', 'rule']);
@@ -73,7 +74,7 @@ function projectFor(state, request) {
   return activeProject(project);
 }
 
-export function snapshot(state, requestedId) {
+export function snapshot(state, requestedId, { compact = false } = {}) {
   const projects = state.projects.filter((item) => !item.deletedAt);
   const deletedProjects = state.projects.filter((item) => item.deletedAt)
     .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
@@ -82,14 +83,20 @@ export function snapshot(state, requestedId) {
   const selection = { projects, deletedProjects, project };
   if (!project) return { ...selection, batches: [], records: [], logs: [], proposals: [], nextBatchId: null };
   const batches = state.batches.filter((item) => item.projectId === project.id && !item.archivedAt).sort(batchSort);
+  const logs = historyFor(state, project.id).logs;
   return {
     ...selection,
     batches: batches.map((batch) => annotateBatch(state, batch)),
     records: activeRecords(state, project),
-    logs: state.logs.filter((item) => item.projectId === project.id).reverse().sort(timestampSort),
+    logs: compact ? logs.slice(0, 4).map(({ id, title, outcome, createdAt }) => ({ id, title, outcome, createdAt })) : logs,
+    ...(compact && { history: historySummary(state, project.id) }),
     proposals: projectProposals(state, project).sort(timestampSort),
     nextBatchId: candidate(state, project)?.id ?? null,
   };
+}
+
+export function readHistory(state, options) {
+  return historyPage(state, projectFor(state, options).id, options);
 }
 
 const briefReference = ({ id, kind, title, paths }) => ({ id, kind, title, paths });
@@ -341,44 +348,78 @@ function review(state, project, request) {
   return { status: proposal.status, proposal };
 }
 
-function searchable(state, project) {
-  const records = activeRecords(state, project);
-  const batches = state.batches.filter((item) => item.projectId === project.id && !item.archivedAt)
-    .map((item) => ({ ...annotateBatch(state, item), kind: 'batch' }));
-  const logs = state.logs.filter((item) => item.projectId === project.id).map((item) => ({ ...item, kind: 'log' }));
-  const proposals = projectProposals(state, project).map((item) => ({ ...item, targetKind: item.kind, kind: 'proposal' }));
-  return [...batches, ...records, ...logs, ...proposals];
+function* searchableRecords(state, project) {
+  for (const item of state.batches) {
+    if (item.projectId === project.id && !item.archivedAt) yield [item, 'batch'];
+  }
+  for (const item of activeRecords(state, project)) yield [item, item.kind];
+}
+
+function* searchable(state, project) {
+  yield* searchableRecords(state, project);
+  for (const item of state.logs) {
+    if (item.projectId === project.id) yield [item, 'log'];
+  }
+  for (const item of projectProposals(state, project)) yield [item, 'proposal'];
+}
+
+function searchText(item, kind) {
+  if (kind === 'log') return logSearchText(item);
+  return foldPath([item.title, item.id, item.body, item.motivation, item.design, item.goal, item.phase, item.objective, item.scope,
+    item.summary, item.verification, item.remaining, item.reason, item.impact, item.category, item.url,
+    ...(item.paths ?? []), ...(item.files ?? []), ...(item.steps ?? []), ...(item.acceptance ?? [])].join(' '));
 }
 
 export function search(state, project, query) {
-  const words = string(query, '搜索词', { max: 250 }).toLowerCase().split(/\s+/).filter(Boolean);
+  const words = foldPath(string(query, '搜索词', { max: 250 })).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
-  return searchable(state, project).filter((item) => {
-    const fields = [item.title, item.id, item.body, item.motivation, item.design, item.goal, item.phase, item.objective, item.scope,
-      item.summary, item.verification, item.remaining, item.reason, item.impact, item.category, item.url,
-      ...(item.paths ?? []), ...(item.files ?? []), ...(item.steps ?? []), ...(item.acceptance ?? [])].join(' ').toLowerCase();
-    return words.every((word) => fields.includes(word));
-  }).slice(0, 25).map(searchResult);
+  const results = [];
+  for (const [item, kind] of searchable(state, project)) {
+    const fields = searchText(item, kind);
+    if (words.every((word) => fields.includes(word))) results.push(searchResult(item, kind));
+    if (results.length === 25) break;
+  }
+  return results;
 }
 
-const searchResult = (item) => ({ id: item.id, kind: item.kind, title: item.title, version: item.version,
+const searchResult = (item, kind) => ({ id: item.id, kind, title: item.title, version: item.version,
   description: (item.body || item.summary || item.objective || item.reason || '').slice(0, 125) });
 
 function searchByFile(state, project, request) {
-  const portablePath = (path) => path.replaceAll('\\', '/').replace(/^\.\//, '').toLowerCase();
+  const portablePath = (path) => foldPath(path).replace(/^\.\//, '');
   const root = portablePath(project.repoPath ?? '').replace(/\/+$/, '');
   const projectPath = (path) => {
     const normalized = portablePath(path);
     return root && normalized.startsWith(root + '/') ? normalized.slice(root.length + 1) : normalized;
   };
   const path = projectPath(string(request.query, '文件路径', { max: 600, required: true }));
-  const matches = searchable(state, project).filter((item) =>
-    (item.kind !== 'log' || item.id !== request.sourceLog) &&
-    [...(item.paths ?? []), ...(item.files ?? [])].some((itemPath) => projectPath(itemPath) === path));
-  return [
-    ...matches.filter(({ kind }) => kind !== 'log').slice(0, 25),
-    ...matches.filter(({ kind }) => kind === 'log').slice(0, 25),
-  ].map(searchResult);
+  const records = [];
+  const logs = [];
+  for (const [item, kind] of searchable(state, project)) {
+    const found = kind === 'log' ? logs : records;
+    if (found.length < 25 && (kind !== 'log' || item.id !== request.sourceLog) &&
+      [...(item.paths ?? []), ...(item.files ?? [])].some((itemPath) => projectPath(itemPath) === path)) {
+      found.push(searchResult(item, kind));
+    }
+    if (records.length === 25 && logs.length === 25) break;
+  }
+  return [...records, ...logs];
+}
+
+function getEntry(state, project, request) {
+  for (const [item, kind] of searchableRecords(state, project)) {
+    if (item.id !== request.id || (request.kind && request.kind !== kind)) continue;
+    return kind === 'batch' ? { ...annotateBatch(state, item), kind } : item;
+  }
+  if (!request.kind || request.kind === 'log') {
+    const log = historyFor(state, project.id).byId.get(request.id);
+    if (log) return { ...log, kind: 'log' };
+  }
+  if (!request.kind || request.kind === 'proposal') {
+    const proposal = projectProposals(state, project).find((item) => item.id === request.id);
+    if (proposal) return { ...proposal, targetKind: proposal.kind, kind: 'proposal' };
+  }
+  return null;
 }
 
 function executeWrite(store, state, request, actor, project) {
@@ -417,7 +458,7 @@ export function dispatch(store, input, actor) {
     if (action === 'context') return taskContext(state, project, request.batchId ? getBatch(state, project, request.batchId) : undefined);
     if (action === 'search') return { results: request.filePath === true
       ? searchByFile(state, project, request) : search(state, project, request.query) };
-    const entry = searchable(state, project).find((item) => item.id === request.id && (!request.kind || item.kind === request.kind));
+    const entry = getEntry(state, project, request);
     requireValue(entry && readableKinds.has(entry.kind), '找不到这条记录。', 404);
     return { entry };
   }

@@ -33,6 +33,15 @@ macOS 可以打开已安装的 VibeTool。也可以从源码运行 `npm run desk
 
 在 VibeTool 源码目录运行一次 `npm link`。到目标仓库运行「AI 接入」页给出的绑定命令。桌面版使用 `vibetool link --project 项目编号 --desktop`，网页实例用 `--url` 指定它运行的本机地址。接入命令会写入 `.vibetool.json`，并在目标仓库的 `AGENTS.md` 追加开工说明。任意目录也可通过 `vibetool start --project 项目编号` 和相应的实例选项领取任务。
 
+在 macOS 已打开 `/Applications/VibeTool.app` 时，也可直接使用应用内的命令行入口。在 zsh 或 bash 中执行这段函数定义后，本次终端会话就能运行下表的命令：
+
+```sh
+vibetool() {
+  ELECTRON_RUN_AS_NODE=1 /Applications/VibeTool.app/Contents/MacOS/VibeTool \
+    /Applications/VibeTool.app/Contents/Resources/app/bin/vibetool.js "$@"
+}
+```
+
 | 操作 | 命令 |
 | --- | --- |
 | 领取一批 | `vibetool start` |
@@ -47,7 +56,9 @@ macOS 可以打开已安装的 VibeTool。也可以从源码运行 `npm run desk
 
 通用法则适用于每个项目。项目流程补充仓库的具体做法。规则冲突可以写为反馈。资源库支持链接、文件路径、图片预览和最多 8 MB 的本地附件。
 
-在执行记录的「相关文件」里点路径，可以查看引用同一文件的架构、资源和其他工作记录。
+`vibetool search` 可以按报错、记录标题或仓库相对路径查找整个项目，包含网页中折叠或尚未翻到的历史。把命中的编号交给 `vibetool get` 可以读取实际改动、验证结果、遗留项和相关文件。
+
+网页「工作记录」默认显示最近一页。切换到「按批次」可沿长期目标、阶段和批次逐层展开。搜索覆盖全部历史。在执行记录的「相关文件」里点路径，可以查看引用同一文件的架构、资源和其他工作记录。
 
 ## 写回约定
 
