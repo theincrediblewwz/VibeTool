@@ -99,6 +99,14 @@ code, pre, .paragraph { overflow-wrap: anywhere; }
 
 .top-bar { min-height: var(--header); padding: 0 clamp(18px, 1.4vw, 24px) 0 var(--gutter); display: flex; align-items: center; gap: 22px;
   border-bottom: 1px solid #dce0e9; }
+.macos-window { --window-controls-height: 30px; }
+.macos-window::before {
+  content: ''; position: fixed; inset: 0 auto auto 0; width: var(--sidebar); height: var(--window-controls-height);
+  background: var(--side); z-index: 5; app-region: drag;
+}
+.macos-window .sidebar { top: var(--window-controls-height); padding-top: 8px; }
+.macos-window .top-bar { app-region: drag; user-select: none; }
+.macos-window .top-bar button { app-region: no-drag; }
 .breadcrumbs { display: flex; align-items: center; gap: 17px; color: var(--muted); white-space: nowrap; font-size: clamp(15px, 1.35vw, 21px); }
 .breadcrumbs button { color: var(--ink); font-size: 1.09em; font-weight: 700; padding: 2px 0; cursor: pointer; background: none; border: 0; }
 .breadcrumbs button:hover { color: #725800; }
@@ -393,6 +401,8 @@ kbd { margin-left: auto; font: 500 13px / 1.1 var(--mono); color: #4c5365; backg
   .mobile-menu-button { display: inline-flex !important; flex: none; }
   .mobile-scrim { position: fixed; z-index: 4; inset: 0; display: block !important; width: 100%; border: 0; background: #14182367; }
   .top-bar { gap: 9px; padding-left: 10px; }
+  .macos-window:not(:has(.sidebar--open))::before { content: none; }
+  .macos-window .top-bar { padding-left: 84px; }
   .breadcrumbs { gap: 7px; font-size: 14px; overflow: hidden; }
   .breadcrumbs button { overflow: hidden; text-overflow: ellipsis; }
   .global-search { width: auto; min-width: 39px; height: 39px; padding-inline: 9px; flex: none; }

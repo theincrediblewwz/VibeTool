@@ -75,6 +75,10 @@ function showWorkspace() {
     show: false,
     backgroundColor: '#f8f8fa',
     autoHideMenuBar: true,
+    ...(process.platform === 'darwin' ? {
+      titleBarStyle: 'hidden',
+      trafficLightPosition: { x: 13, y: 10 },
+    } : {}),
     webPreferences: {
       preload: join(app.getAppPath(), 'desktop', 'preload.cjs'),
       sandbox: true,
