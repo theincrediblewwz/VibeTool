@@ -147,6 +147,36 @@ function ReferenceField({ records, selected }) {
   </select><small>可按住 ⌘ 或 Ctrl 选择多项。</small></label>;
 }
 
+async function readPrototype(files, entry) {
+  const selected = files.filter(file => /\.(html?|css|js|png|jpe?g|gif|webp|svg|woff2?|json)$/i.test(file.name));
+  if (!entry || !selected.some(file => file.webkitRelativePath === entry)) throw new Error('请选择 HTML 入口。');
+  if (selected.length > 500 || selected.reduce((n, file) => n + file.size, 0) > 6_000_000) {
+    throw new Error('请单独整理交互稿目录，最多 500 个文件、合计 6 MB。');
+  }
+  const assets = await Promise.all(selected.map(async file => ({
+    path: file.webkitRelativePath, base64: (await readFile(file)).base64,
+  })));
+  return readFile(new File([JSON.stringify({ entry, files: assets })], entry.split('/').pop(), {
+    type: 'application/vnd.vibetool.prototype+json',
+  }));
+}
+
+function ResourceTags({ item, groups }) {
+  const [text, setText] = useState(item?.tags?.join('，') ?? '');
+  const selected = text.split(/[,，]/).map(tag => tag.trim()).filter(Boolean);
+  const [group, setGroup] = useState(groups[0]?.name);
+  return <div className="tag-picker">
+    <label className="field"><span>素材标签</span>
+      <input name="tags" value={text} placeholder="用逗号分隔，可输入新标签" onChange={e => setText(e.target.value)} /></label>
+    <div className="tag-options"><select aria-label="标签组" value={group} onChange={e => setGroup(e.target.value)}>
+      {groups.map(g => <option key={g.name}>{g.name}</option>)}</select>
+      {groups.find(g => g.name === group)?.tags.map(tag => <button type="button" key={tag}
+        aria-pressed={selected.includes(tag)} onClick={() => setText((selected.includes(tag)
+          ? selected.filter(value => value !== tag) : [...selected, tag]).join('，'))}>{tag}</button>)}
+    </div>
+  </div>;
+}
+
 async function readFile(file) {
   if (file.size > 8_388_608) throw new Error('附件须小于或等于 8 MB。');
   const payload = await new Promise((resolve, reject) => {
@@ -155,11 +185,12 @@ async function readFile(file) {
     reader.onerror = () => reject(new Error('读取附件失败。'));
     reader.readAsDataURL(file);
   });
-  return { name: file.name, mime: file.type || (file.name.endsWith('.txt') ? 'text/plain' : ''), base64: payload };
+  return { name: file.name, mime: /\.html?$/i.test(file.name) && !file.type.includes('prototype+json') ? 'text/html' : file.type || (file.name.endsWith('.txt') ? 'text/plain' : ''), base64: payload };
 }
 
 function EntryEditor({ item, scope, kind, data, write, close, go }) {
   const [type, setType] = useState(kind);
+  const [folder, setFolder] = useState([]);
   const isRule = type === 'rule';
   const architecture = ['architecture', 'interface'].includes(type);
   const protectedEntry = architecture || isRule;
@@ -177,7 +208,10 @@ function EntryEditor({ item, scope, kind, data, write, close, go }) {
         const url = value(form, 'url');
         if (url !== item?.url) patch.url = url;
         const file = form.get('file');
-        if (file?.size) patch.attachment = await readFile(file);
+        patch.tags = value(form, 'tags').split(/[,，]/).map(tag => tag.trim()).filter(Boolean);
+        if (folder.length && file?.size) throw new Error('请在单个附件和交互稿目录中选择一项。');
+        if (folder.length) patch.attachment = await readPrototype(folder, value(form, 'entry'));
+        else if (file?.size) patch.attachment = await readFile(file);
         else if (form.get('removeFile')) patch.attachment = null;
       }
       const result = await write({
@@ -192,14 +226,26 @@ function EntryEditor({ item, scope, kind, data, write, close, go }) {
     {!item && architecture && <label className="field"><span>内容类型</span>
       <select value={type} onChange={(event) => setType(event.target.value)}><option value="architecture">模块与决策</option><option value="interface">公共接口</option></select></label>}
     <Field label="标题" name="title" value={item?.title} required autoFocus maxLength={180} />
-    {!feedback && <Field label="分类" name="category" value={item?.category} placeholder={resource ? '例如 UI 设计、美术素材、接口文档' : '例如 流程、模块或决策'} />}
+    {resource && <datalist id="art-categories">
+      {[...new Set(['交互原型', '界面设计', '场景美术', '角色设计', '道具与装备', '材质与特效', '图标与字体', '参考资料', '验证截图',
+        ...data.records.filter(r => r.kind === 'resource' && r.category).map(r => r.category)])].map(c => <option key={c} value={c} />)}
+    </datalist>}
+    {!feedback && <Field label="分类" name="category" list={resource ? 'art-categories' : undefined} value={item?.category} placeholder={resource ? '例如 UI 设计、美术素材、接口文档' : '例如 流程、模块或决策'} />}
     {architecture && <Field label="动机与取舍" name="motivation" value={item?.motivation} multiline />}
     <Field label={isRule ? '规则内容' : feedback ? '发现与建议' : '用途与说明'} name="body" value={item?.body} multiline required={isRule || feedback} />
     {architecture && <Field label={type === 'interface' ? '接口约定' : '详细设计'} name="design" value={item?.design} multiline />}
     {resource && <>
+      <ResourceTags item={item} groups={data.tagGroups ?? []} />
       <Field label="资源链接" name="url" value={item?.url} placeholder="https://…" />
-      <label className="field"><span>本地附件（最多 8 MB）</span><input name="file" type="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,text/plain" />
+      <label className="field"><span>本地附件（最多 8 MB）</span><input name="file" type="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,text/plain,text/html,.html,.htm" />
         {item?.file && <small>当前附件 · {item.file.name}</small>}</label>
+      <details><summary>导入含脚本、样式和图片的交互稿目录</summary>
+        <label className="field"><small>仅选择专用目录。将收录其中的网页、脚本、样式、图片、字体和 JSON，合计最多 6 MB。</small>
+          <input type="file" webkitdirectory="" onChange={e => setFolder([...e.target.files])} /></label>
+        {folder.length > 0 && <label className="field">入口文件<select name="entry" required>
+          {folder.filter(f => /\.html?$/i.test(f.name)).map(f =>
+            <option key={f.webkitRelativePath}>{f.webkitRelativePath}</option>)}</select></label>}
+      </details>
       {item?.file && <label className="check-field"><input name="removeFile" type="checkbox" />移除当前附件</label>}
     </>}
     {!isRule && !feedback && <><Field label="代码或验证入口" name="paths" value={item?.paths.join('\n')} multiline placeholder="每行一个仓库内的路径" />

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ignoreVibeToolFiles } from '../server/git-files.js';
@@ -18,7 +18,10 @@ vibetool link --project ID          连接当前仓库并写入 AI 开工说明
 vibetool start [--batch B-001]      领取一批并输出 Markdown 任务单
 vibetool context                   查看任务单
 vibetool search "预览空白"          搜索任务、模块、资源和记录
-vibetool get ID                    读取一条记录，包含版本号
+vibetool get ID                    读取一条记录，包含版本号、标签、改稿编号和说明
+vibetool tags                      读取预设及项目自定义标签
+vibetool review 资源编号 输出目录 [改稿编号]  保存底图、改稿、笔迹和说明（默认最新）
+素材标签  change 操作的 resource 数据可带 tags 字符串数组，更新时提供 id 和 version
 vibetool write --json -            从 stdin 接收一条 JSON 操作
 vibetool write --json result.json  读取文件内的一条 JSON 操作
 
@@ -32,6 +35,7 @@ vibetool write --json result.json  读取文件内的一条 JSON 操作
   {"action":"progress","batchId":"B-001","executionId":"任务单中的执行编号","stage":"verify","summary":"当前进展","remaining":"遗留项"}
 写入反馈或资源
   {"action":"change","op":"create","kind":"feedback","data":{"title":"反馈主题","body":"发现与建议"}}
+  {"action":"change","op":"create","kind":"resource","data":{"title":"背包","category":"界面设计","tags":["交互稿","背包","待评审"]}}
 更新或归档
   {"action":"change","op":"update","kind":"resource","id":"条目编号","version":1,"data":{"body":"新的内容"}}
   {"action":"change","op":"archive","kind":"resource","id":"条目编号","version":1}
@@ -106,8 +110,14 @@ function renderContext(context) {
   }
   const previous = context.latestProgress;
   if (previous) lines.push('', '### 最近进展', previous.summary, previous.verification, previous.remaining);
+  lines.push('', '美术素材入库前用 vibetool tags 查询词库，优先复用已有标签，缺少时可在 data.tags 中补充。');
   if (context.references.length) lines.push('', '### 关联资料',
     ...context.references.map((reference) => `- ${reference.title}（${reference.id}）${reference.paths.length ? ' · ' + reference.paths.join('、') : ''}`));
+  for (const ref of context.references) {
+    if (ref.tags?.length) lines.push(ref.title + ' · 标签 ' + ref.tags.join('、'));
+    for (const review of ref.reviews ?? []) lines.push('改稿 · ' + ref.title + ' · ' + review.note,
+      '读取画面和笔迹：vibetool review ' + ref.id + ' 新目录 ' + review.id);
+  }
   if (context.pendingProposals.length) lines.push('', '### 待确认的变更',
     ...context.pendingProposals.map((item) => `- ${item.title}（${item.id}）：${item.reason}`));
   if (context.approvedProposals.length) lines.push('', '### 已确认的方案',
@@ -153,6 +163,25 @@ async function main() {
     const input = values.json ? readInput(values.json) : {};
     const result = await send(url, { ...input, ...scope, action: command, batchId: values.batch ?? input.batchId });
     return print(values.format === 'json' ? json(result) : renderContext(result));
+  }
+  if (command === 'tags') return print(json((await send(url, { ...scope, action: 'tags' })).groups));
+  if (command === 'review') {
+    const [id, directory, reviewId] = args;
+    if (!id || !directory) fail('请指定资源编号和新的输出目录。');
+    const { entry } = await send(url, { ...scope, action: 'get', id, kind: 'resource' });
+    const review = reviewId ? entry.reviews?.find(item => item.id === reviewId) : entry.reviews?.at(-1);
+    if (!review) fail('找不到该改稿。');
+    const files = await Promise.all(['base', 'composite', 'strokes'].map(async part => {
+      const response = await fetch(new URL('/api/media/' + [entry.projectId, id, review.id, part].join('/'), url),
+        { redirect: 'error', signal: AbortSignal.timeout(15000) });
+      if (!response.ok) fail('无法读取改稿文件。');
+      const suffix = part === 'strokes' ? '.json' : response.headers.get('content-type') === 'image/jpeg' ? '.jpg' : '.png';
+      return [part + suffix, Buffer.from(await response.arrayBuffer())];
+    }));
+    mkdirSync(directory);
+    for (const [name, bytes] of files) writeFileSync(join(directory, name), bytes, { flag: 'wx' });
+    writeFileSync(join(directory, 'review.json'), json({ project: entry.projectId, id, title: entry.title, ...review }), { flag: 'wx' });
+    return print(json({ directory, ...review }));
   }
   if (command === 'search') {
     const { results } = await send(url, { ...scope, action: 'search', query: args.join(' ') });

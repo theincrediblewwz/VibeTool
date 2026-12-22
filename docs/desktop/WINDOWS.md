@@ -2,7 +2,7 @@
 
 ## 启动与退出
 
-解压与设备架构匹配的完整应用包，打开 `VibeTool.exe`。Windows 原生窗口控件位于顶栏右侧，搜索快捷键为 `Ctrl+K`。关闭窗口后，本地工作区继续服务。双击通知区域的 VibeTool 图标可以重开窗口，通过图标菜单中的「退出 VibeTool」结束应用和后台。
+解压与设备架构匹配的完整应用包，打开 `VibeTool.exe`。Windows 圆角窗口控件位于顶栏右侧，搜索快捷键为 `Ctrl+K`。关闭窗口后，本地工作区继续服务。双击通知区域的 VibeTool 图标可以重开窗口，通过图标菜单中的「退出 VibeTool」结束应用和后台。
 
 应用登记库和运行信息默认位于 `%APPDATA%\VibeTool`。使用隔离测试配置时，在同一 PowerShell 会话中给桌面应用和 CLI 设置相同的 `VIBETOOL_HOME`。
 
@@ -34,11 +34,11 @@ npm.cmd test
 npm.cmd run desktop:package -- --platform=win32 --arch=x64
 ```
 
-输出在 `release\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
+输出在 `release\0.3.0\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
 
 ## 实机复验
 
-- 在宽窗和窄窗验证原生按钮、拖动、导航和搜索。通过系统目录对话框选择带中文和空格的目录，保存后重开项目核对。
+- 在宽窗和窄窗验证圆角窗口按钮、拖动、导航和搜索。通过系统目录对话框选择带中文和空格的目录，保存后重开项目核对。
 - 在独立 Git 仓库用包内 CLI 绑定项目、领取批次、写回并在工作记录中读回。用两个项目复验同编号批次的隔离，加上重启接续。
 - 在「AI 接入」导出项目数据库，用另一份应用数据目录恢复并核对项目编号、工作记录和附件。
 - 关闭窗口后用 CLI 读取，双击托盘图标重开。通过托盘菜单退出，确认后台端口与 `runtime.json` 已清理。

@@ -20,7 +20,7 @@ const workspace = legacy ? {
 } : openWorkspace(home ?? resolve(cwd, '.vibetool'),
   process.env.VIBETOOL_LEGACY_DB ?? (home ? undefined : resolve(cwd, '.vibetool/workspace.sqlite')));
 const session = randomBytes(32).toString('hex');
-const maxBodySize = 12 * 1024 * 1024;
+const maxBodySize = 28 * 1024 * 1024;
 const appRoot = resolve(cwd, development ? 'public' : 'dist');
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -57,15 +57,16 @@ function sendFile(req, res, file) {
   else createReadStream(file).pipe(res);
 }
 
-function serveMedia(store, res, [, project, id]) {
+function serveMedia(store, res, [, project, id, reviewId, part]) {
   const state = store.read();
   requireValue(state.projects.some((item) => item.id === project && !item.deletedAt), '附件不存在。', 404);
   const resource = state.records.find((item) =>
     item.projectId === project && item.id === id && item.kind === 'resource' && !item.archivedAt);
-  const file = resource && store.getMedia(project, id);
+  if (reviewId) requireValue(resource?.reviews?.some(review => review.id === reviewId), '改稿不存在。', 404);
+  const file = resource && store.getMedia(project, reviewId ? reviewId + '-' + part : id);
   requireValue(file, '附件不存在。', 404);
   res.writeHead(200, {
-    'Content-Type': file.mime,
+    'Content-Type': file.mime === 'text/html' ? 'text/plain; charset=utf-8' : file.mime,
     'Content-Length': file.bytes.length,
     'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.name).replaceAll("'", '%27')}`,
     'Content-Security-Policy': "default-src 'none'; sandbox",
@@ -130,7 +131,7 @@ const server = createServer(async (req, res) => {
       requireValue(hasSession(req) && (!source || source === 'same-origin'), '请从工作台导出项目。', 403);
       return workspace.withStore({ project: exportMatch[1] }, (store) => serveExport(store, res));
     }
-    const media = /^\/api\/media\/([\w-]+)\/([\w-]+)$/.exec(url.pathname);
+    const media = /^\/api\/media\/([\w-]+)\/([\w-]+)(?:\/([\w-]+)\/(base|composite|strokes))?$/.exec(url.pathname);
     if (req.method === 'GET' && media) {
       return workspace.withStore({ project: media[1] }, (store) => serveMedia(store, res, media));
     }

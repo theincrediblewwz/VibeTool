@@ -221,3 +221,44 @@ test('按文件查找时可同时打开架构和其他记录，跳过原记录�
     assert.ok(write({ action: 'search', query: '原记录' }).results.some(({ id }) => id === source.id));
   } finally { workspace.close(); }
 });
+
+test('素材词库按项目汇总，改稿关联批次并保持原附件和旧版笔迹', t => {
+  const home = join(fixture(t), 'art');
+  let workspace = openWorkspace(home);
+  try {
+    const project = register(workspace, '画册');
+    const other = register(workspace, '其他');
+    const send = input => request(workspace, { project, ...input });
+    const batch = claim(send, project, '标注界面');
+    const attachment = { name: 'a.html', mime: 'text/html', base64: Buffer.from('<button>go</button>').toString('base64') };
+    const change = { action: 'change', kind: 'resource' };
+    const { record } = send({ ...change, op: 'create', data: { title: '预览', tags: ['交互稿', '初稿A', '初稿A'], attachment } });
+    const { id } = record;
+    assert.deepEqual(record.tags, ['交互稿', '初稿A']);
+    const tags = project => send({ project, action: 'tags' }).groups.flatMap(group => group.tags);
+    assert.ok(tags(project).includes('初稿A'));
+    assert.ok(!tags(other).includes('初稿A'));
+    send({ ...change, id, version: 1, op: 'update', data: { tags: ['修订B'] } });
+    assert.ok(!tags(project).includes('初稿A'));
+    const base = { name: 'icon.png', mime: 'image/png', base64: readFileSync('desktop/icon.png').toString('base64') };
+    const strokes = [{ tool: 'pen', color: '#000000', size: 4, points: [[1, 2]] }];
+    const data = { base, composite: base, strokes, note: '调大图标', width: 32, height: 32 };
+    const save = { action: 'save-review', id, version: 2, batchId: batch.id, data };
+    assert.throws(() => send({ ...save, project: other }), /找不到素材/);
+    assert.throws(() => send({ ...save, data: { ...data, composite: attachment } }), /PNG/);
+    const first = send(save).review;
+    assert.throws(() => send(save), /已更新/);
+    send({ ...save, version: 3, data: { ...data, strokes: [] } });
+    workspace.close();
+    workspace = openWorkspace(home);
+    const [ref] = send({ action: 'context', batchId: batch.id }).references;
+    assert.equal(ref.reviews.length, 2);
+    assert.equal(send({ action: 'search', query: '修订B 调大图标' }).results[0].id, id);
+    workspace.withStore({ project }, store => {
+      const bytes = key => Buffer.from(store.getMedia(project, key).bytes);
+      assert.equal(bytes(id).toString('base64'), attachment.base64);
+      assert.deepEqual(JSON.parse(bytes(first.id + '-strokes')), strokes);
+      assert.deepEqual(JSON.parse(bytes(ref.reviews[1].id + '-strokes')), []);
+    });
+  } finally { workspace.close(); }
+});

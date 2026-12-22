@@ -146,11 +146,12 @@ export function App() {
     setMobile(false);
   };
 
+  useEffect(() => { window.scrollTo(0, 0); }, [route.page, route.project]);
   const modalOpen = Boolean(editor);
   const hasProject = Boolean(data?.project);
   useEffect(() => {
     const handler = (event) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && hasProject && !modalOpen) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && hasProject && !modalOpen && !document.querySelector('dialog[open]:not(.search-dialog)')) {
         event.preventDefault();
         setSearch((open) => open ? null : {});
       }
@@ -220,7 +221,7 @@ export function App() {
     {feedbackToast}
   </main>;
 
-  const pageProps = { data, route, go, edit, write, openEntry,
+  const pageProps = { data, reload, route, go, edit, write, openEntry,
     openFile: (path, sourceLog) => setSearch({ path, sourceLog }) };
   const pages = {
     home: <Workbench {...pageProps} />,

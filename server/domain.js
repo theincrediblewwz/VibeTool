@@ -1,3 +1,4 @@
+import { tagList, tagCatalog, saveReview } from './art.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { isAbsolute, normalize } from 'node:path';
 import { foldPath, historyFor, historyPage, historySummary, logSearchText } from './history.js';
@@ -88,6 +89,7 @@ export function snapshot(state, requestedId, { compact = false } = {}) {
     ...selection,
     batches: batches.map((batch) => annotateBatch(state, batch)),
     records: activeRecords(state, project),
+    tagGroups: tagCatalog(activeRecords(state, project)),
     logs: compact ? logs.slice(0, 4).map(({ id, title, outcome, createdAt }) => ({ id, title, outcome, createdAt })) : logs,
     ...(compact && { history: historySummary(state, project.id) }),
     proposals: projectProposals(state, project).sort(timestampSort),
@@ -103,7 +105,10 @@ const briefReference = ({ id, kind, title, paths }) => ({ id, kind, title, paths
 
 export function taskContext(state, project, batch = currentBatch(state, project) ?? candidate(state, project)) {
   const records = activeRecords(state, project);
-  const linked = batch ? records.filter((record) => batch.refs.includes(record.id)).map(briefReference) : [];
+  const linked = batch ? records.filter(record => batch.refs.includes(record.id) ||
+    record.reviews?.some(review => review.batchId === batch.id)).map(record => ({
+      ...briefReference(record), tags: record.tags, reviews: record.reviews?.filter(review => review.batchId === batch.id),
+    })) : [];
   const progress = batch ? latestLog(state, batch) : null;
   return {
     project: { id: project.id, name: project.name, demo: project.demo },
@@ -273,6 +278,7 @@ function recordFields(kind, input) {
     });
   }
   for (const field of allowedLists) if (Object.hasOwn(input, field)) patch[field] = list(input[field], '关联条目或路径');
+  if (kind === 'resource' && Object.hasOwn(input, 'tags')) patch.tags = tagList(input.tags);
   if (kind === 'resource' && Object.hasOwn(input, 'url')) patch.url = webLink(input.url);
   return patch;
 }
@@ -367,6 +373,7 @@ function searchText(item, kind) {
   if (kind === 'log') return logSearchText(item);
   return foldPath([item.title, item.id, item.body, item.motivation, item.design, item.goal, item.phase, item.objective, item.scope,
     item.summary, item.verification, item.remaining, item.reason, item.impact, item.category, item.url,
+    ...(item.tags ?? []), ...(item.reviews ?? []).map(review => review.note),
     ...(item.paths ?? []), ...(item.files ?? []), ...(item.steps ?? []), ...(item.acceptance ?? [])].join(' '));
 }
 
@@ -438,6 +445,15 @@ function executeWrite(store, state, request, actor, project) {
     case 'start': return startBatch(state, project, request);
     case 'progress':
     case 'finish': return writeLog(state, project, request, actor);
+    case 'save-review': {
+      const record = activeRecords(state, project).find(item => item.kind === 'resource' && item.id === request.id);
+      requireValue(record, '找不到素材。', 404);
+      checkVersion(record, request.version);
+      if (request.batchId) getBatch(state, project, request.batchId);
+      const review = saveReview(store, record, request);
+      addVersion(record, { actor });
+      return { status: 'saved', review, version: record.version };
+    }
     case 'change': return changeRecord(store, state, project, request, actor);
     case 'review': return review(state, project, request);
     default: requireValue(false, '未知的写入操作。');
@@ -445,7 +461,7 @@ function executeWrite(store, state, request, actor, project) {
 }
 
 const uiOnly = new Set(['create-project', 'update-project', 'review', ...projectTrashActions]);
-const readActions = new Set(['context', 'search', 'get', 'project']);
+const readActions = new Set(['tags', 'context', 'search', 'get', 'project']);
 
 export function dispatch(store, input, actor) {
   const request = object(input);
@@ -454,6 +470,7 @@ export function dispatch(store, input, actor) {
   if (readActions.has(action)) {
     const state = store.read();
     const project = projectFor(state, request);
+    if (action === 'tags') return { groups: tagCatalog(activeRecords(state, project)) };
     if (action === 'project') return { project };
     if (action === 'context') return taskContext(state, project, request.batchId ? getBatch(state, project, request.batchId) : undefined);
     if (action === 'search') return { results: request.filePath === true

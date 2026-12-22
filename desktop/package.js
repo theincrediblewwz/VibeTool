@@ -17,7 +17,7 @@ try {
   await Promise.all(['dist', 'server', 'bin'].map((directory) =>
     cp(join(root, directory), join(staging, directory), { recursive: true })));
   await mkdir(join(staging, 'desktop'));
-  const desktopFiles = ['main.js', 'preload.cjs', 'icon.png'];
+  const desktopFiles = ['main.js', 'preload.cjs', 'preview.js', 'icon.png'];
   if (values.platform === 'win32') desktopFiles.push('icon.ico');
   await Promise.all(desktopFiles.map((file) =>
     cp(join(root, 'desktop', file), join(staging, 'desktop', file))));
@@ -28,7 +28,7 @@ try {
   const iconExtension = { darwin: 'icns', win32: 'ico' }[values.platform];
   const outputs = await packager({
     dir: staging,
-    out: join(root, 'release'),
+    out: join(root, 'release', values.platform === 'win32' ? manifest.version : ''),
     name: 'VibeTool',
     appBundleId: 'dev.vibetool.desktop',
     appCategoryType: 'public.app-category.developer-tools',

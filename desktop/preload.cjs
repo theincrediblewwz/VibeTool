@@ -8,5 +8,12 @@ if (windowClass) {
 }
 
 contextBridge.exposeInMainWorld('vibeToolDesktop', {
+  preview: (project, id) => ipcRenderer.invoke('vibetool:preview', project, id),
+  windowAction: process.platform === 'win32' ? action => ipcRenderer.send('vibetool:window', action) : null,
+  onMaximized: callback => {
+    const listener = (_, value) => callback(value);
+    ipcRenderer.on('vibetool:maximized', listener);
+    return () => ipcRenderer.removeListener('vibetool:maximized', listener);
+  },
   chooseDirectory: () => ipcRenderer.invoke('vibetool:choose-directory'),
 });

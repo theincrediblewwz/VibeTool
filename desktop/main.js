@@ -1,16 +1,14 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, Tray, utilityProcess } from 'electron';
+import { preview } from './preview.js';
 import { applicationHome } from '../server/local-paths.js';
 
 const home = applicationHome();
 const runtime = join(home, 'runtime.json');
 const windowChrome = {
   darwin: { titleBarStyle: 'hidden', trafficLightPosition: { x: 13, y: 10 } },
-  win32: {
-    titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#f1f3f8', symbolColor: '#11141e', height: 32 },
-  },
+  win32: { titleBarStyle: 'hidden' },
 }[process.platform];
 mkdirSync(join(home, 'Desktop'), { recursive: true });
 app.setName('VibeTool');
@@ -91,6 +89,18 @@ function showWorkspace() {
     },
   });
   window = current;
+  if (process.platform === 'win32') {
+    const update = () => current.webContents.send('vibetool:maximized', current.isMaximized());
+    current.on('maximize', update);
+    current.on('unmaximize', update);
+    current.webContents.on('did-finish-load', update);
+  }
+  current.webContents.on('will-prevent-unload', event => {
+    const discard = dialog.showMessageBoxSync(current, {
+      type: 'question', message: '放弃尚未保存的改稿？', buttons: ['继续编辑', '放弃改稿'], defaultId: 0, cancelId: 0,
+    });
+    if (discard === 1) event.preventDefault();
+  });
   current.once('ready-to-show', () => current.show());
   current.on('closed', () => { window = null; });
   current.webContents.on('did-navigate-in-page', (_event, url, mainFrame) => {
@@ -136,13 +146,25 @@ else {
   app.on('second-instance', showWorkspace);
   app.on('activate', showWorkspace);
   app.on('window-all-closed', () => {});
-  app.on('before-quit', () => {
+  app.on('will-quit', () => {
     quitting = true;
     if (origin) rmSync(runtime, { force: true });
     backend?.kill();
     tray?.destroy();
   });
   app.whenReady().then(async () => {
+    const trusted = event => window && event.sender === window.webContents &&
+      event.senderFrame === window.webContents.mainFrame && event.senderFrame.url.startsWith(origin + '/');
+    ipcMain.on('vibetool:window', (event, action) => {
+      if (!trusted(event) || process.platform !== 'win32') return;
+      if (action === 'minimize') window.minimize();
+      if (action === 'maximize') window.isMaximized() ? window.unmaximize() : window.maximize();
+      if (action === 'close') window.close();
+    });
+    ipcMain.handle('vibetool:preview', (event, project, id) => {
+      if (!trusted(event) || ![project, id].every(key => typeof key === 'string' && /^[\w-]+$/.test(key))) return null;
+      return preview(window, origin, project, id);
+    });
     ipcMain.handle('vibetool:choose-directory', async (event) => {
       if (!window || event.sender !== window.webContents ||
         !event.senderFrame?.url.startsWith(origin + '/')) return null;

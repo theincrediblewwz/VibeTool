@@ -49,8 +49,26 @@ export function attachment(value) {
     'image/webp': (b) => b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP',
     'application/pdf': (b) => b.subarray(0, 5).toString() === '%PDF-',
     'text/plain': () => true,
+    'text/html': () => true,
+    'application/vnd.vibetool.prototype+json': bytes => {
+      let bundle;
+      try { bundle = JSON.parse(bytes.toString()); } catch { return false; }
+      if (!Array.isArray(bundle?.files) || bundle.files.length > 500 || typeof bundle.entry !== 'string' ||
+          !/\.html?$/i.test(bundle.entry)) return false;
+      const paths = new Set();
+      let size = 0;
+      for (const file of bundle.files) {
+        if (typeof file?.path !== 'string' || paths.has(file.path) || file.path.length > 1024 ||
+            file.path.split('/').some(part => !part || part === '.' || part === '..') ||
+            typeof file.base64 !== 'string') return false;
+        paths.add(file.path);
+        const data = Buffer.from(file.base64, 'base64');
+        if (data.toString('base64') !== file.base64 || (size += data.length) > 6000000) return false;
+      }
+      return paths.has(bundle.entry);
+    },
   };
-  requireValue(Object.hasOwn(signatures, mime), '附件支持 JPG、PNG、GIF、WebP、PDF 和纯文本。');
+  requireValue(Object.hasOwn(signatures, mime), '附件支持 JPG、PNG、GIF、WebP、PDF、纯文本和 HTML 交互稿。');
   requireValue(typeof data.base64 === 'string' && data.base64.length <= 11_184_812, '附件须小于或等于 8 MB。', 413);
   const bytes = Buffer.from(data.base64, 'base64');
   requireValue(bytes.length > 0 && bytes.length <= 8_388_608, '附件大小须在 1 字节到 8 MB 之间。', 413);
