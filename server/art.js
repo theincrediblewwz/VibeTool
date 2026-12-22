@@ -57,7 +57,7 @@ export function saveReview(store, record, request) {
   let count = 0;
   for (const stroke of strokes) {
     object(stroke);
-    requireValue(['pen', 'highlight', 'erase', 'arrow', 'text'].includes(stroke.tool) &&
+    requireValue(['pen', 'highlight', 'erase', 'arrow', 'rect', 'text'].includes(stroke.tool) &&
       /^#[0-9a-f]{6}$/i.test(stroke.color) && Number.isFinite(stroke.size) && stroke.size > 0 && stroke.size <= 512 &&
       Array.isArray(stroke.points) && stroke.points.length && (count += stroke.points.length) <= 150000 &&
       stroke.points.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)), '笔画数据无效。');
@@ -74,6 +74,11 @@ export function saveReview(store, record, request) {
   });
   const review = { id, width, height, createdAt: new Date().toISOString(), sourceVersion: record.version,
     note: string(request.data.note, '修改说明', { max: 3000 }), batchId: request.batchId || null };
+  if (record.clipId) {
+    const { frameIndex, timeMs } = request.data;
+    requireValue(Number.isSafeInteger(frameIndex) && frameIndex >= 0 && Number.isFinite(timeMs) && timeMs >= 0, '请指定录屏帧。');
+    Object.assign(review, { frameIndex, timeMs });
+  }
   record.reviews = [...(record.reviews ?? []), review];
   return review;
 }

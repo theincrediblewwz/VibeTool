@@ -16,8 +16,9 @@ const staging = await mkdtemp(join(tmpdir(), 'vibetool-desktop-'));
 try {
   await Promise.all(['dist', 'server', 'bin'].map((directory) =>
     cp(join(root, directory), join(staging, directory), { recursive: true })));
+  await cp(join(root, 'node_modules/mediabunny/LICENSE'), join(staging, 'Mediabunny-LICENSE.txt'));
   await mkdir(join(staging, 'desktop'));
-  const desktopFiles = ['main.js', 'preload.cjs', 'preview.js', 'icon.png'];
+  const desktopFiles = ['main.js', 'preload.cjs', 'preview.js', 'icon.png', 'feedback.js', 'codex.js', 'draft.cjs', 'draft.html'];
   if (values.platform === 'win32') desktopFiles.push('icon.ico');
   await Promise.all(desktopFiles.map((file) =>
     cp(join(root, 'desktop', file), join(staging, 'desktop', file))));

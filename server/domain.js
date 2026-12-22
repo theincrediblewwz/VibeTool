@@ -113,7 +113,7 @@ export function taskContext(state, project, batch = currentBatch(state, project)
   return {
     project: { id: project.id, name: project.name, demo: project.demo },
     batch: batch ? annotateBatch(state, batch) : null,
-    ruleGuidance: '通用法则适用于每个项目。项目流程补充仓库的具体做法。发现冲突时，在反馈中引用相关规则并记录影响。美术素材入库前用 vibetool tags 查询词库，优先复用已有标签。允许 AI 在 data.tags 中新建项目标签，保存后即可复用。更新时保留仍适用的标签，只选一个当前进度。',
+    ruleGuidance: '通用法则适用于每个项目。项目流程补充仓库的具体做法。发现冲突时，在反馈中引用相关规则并记录影响。录屏反馈可用 vibetool video 资源编号 新目录 读取原片、标注帧、笔迹和说明。美术素材入库前用 vibetool tags 查询词库，优先复用已有标签。允许 AI 在 data.tags 中新建项目标签，保存后即可复用。更新时保留仍适用的标签，只选一个当前进度。',
     globalRules: records.filter((record) => record.kind === 'rule' && record.projectId === null).map(({ title, body }) => ({ title, body })),
     projectRules: records.filter((record) => record.kind === 'rule' && record.projectId === project.id).map(({ title, body }) => ({ title, body })),
     references: linked,
@@ -297,6 +297,23 @@ function applyRecord(state, projectId, kind, op, target, patch, actor) {
   return target;
 }
 
+export function saveRecording(store, projectId, id, bytes) {
+  requireValue(bytes.length > 32 && bytes.subarray(0, 4).toString('hex') === '1a45dfa3' &&
+    bytes.subarray(0, 128).includes('webm'), '录屏文件无效。');
+  return store.transact(state => {
+    const project = projectFor(state, { project: projectId });
+    const previous = activeRecords(state, project).find(r => r.clipId === id);
+    if (previous) return previous;
+    const file = { name: id + '.webm', mime: 'video/webm' };
+    const record = applyRecord(state, project.id, 'resource', 'create', null, {
+      title: '录屏 ' + new Date().toLocaleString('zh-CN', { hour12: false }),
+      clipId: id, file, category: '录屏', tags: ['录屏'], byteLength: bytes.length,
+    }, 'user');
+    store.changeMedia(project.id, record.id, { ...file, bytes });
+    return record;
+  });
+}
+
 function changeRecord(store, state, project, request, actor) {
   const { op, kind } = request;
   requireValue(recordKinds.has(kind), '内容类型须为 rule、architecture、interface、resource 或 feedback。');
@@ -307,6 +324,7 @@ function changeRecord(store, state, project, request, actor) {
   if (target) checkVersion(target, request.version);
   const patch = recordFields(kind, object(request.data ?? {}));
   const file = kind === 'resource' && Object.hasOwn(request.data ?? {}, 'attachment') ? attachment(request.data.attachment) : undefined;
+  requireValue(!target?.clipId || file === undefined, '录屏原片不能替换，请另存新录屏。');
   if (file !== undefined) patch.file = file ? { name: file.name, mime: file.mime } : null;
   requireValue(op !== 'create' || patch.title, '请填写标题。');
   requireValue(op !== 'update' || Object.keys(patch).length, '请提交至少一项变更。');

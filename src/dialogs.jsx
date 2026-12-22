@@ -198,7 +198,7 @@ function EntryEditor({ item, scope, kind, data, write, close, go, art }) {
   const protectedEntry = architecture || isRule;
   const resource = type === 'resource';
   const feedback = type === 'feedback';
-  const nav = art ? 'art' : resource ? 'resources' : feedback ? 'records' : isRule ? 'rules' : 'architecture';
+  const nav = item?.clipId ? 'capture' : art ? 'art' : resource ? 'resources' : feedback ? 'records' : isRule ? 'rules' : 'architecture';
   return <Form close={close} label={protectedEntry ? '提交提案' : '保存'} archive={item ? protectedEntry ? '提议归档' : '归档' : false}
     onSave={async (form, operation) => {
       const patch = {
@@ -240,6 +240,7 @@ function EntryEditor({ item, scope, kind, data, write, close, go, art }) {
     {resource && <>
       <ResourceTags item={item} groups={data.tagGroups ?? []} />
       <Field label="资源链接" name="url" value={item?.url} placeholder="https://…" />
+      {!item?.clipId && <>
       <label className="field"><span>本地附件（最多 8 MB）</span><input name="file" type="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,text/plain,text/html,.html,.htm" />
         {item?.file && <small>当前附件 · {item.file.name}</small>}</label>
       <details><summary>导入含脚本、样式和图片的交互稿目录</summary>
@@ -251,6 +252,7 @@ function EntryEditor({ item, scope, kind, data, write, close, go, art }) {
       </details>
       {item?.file && <small>选择附件将替换原稿。如需保留原稿，请在素材详情中使用「上传新版本图片」。</small>}
       {item?.file && <label className="check-field"><input name="removeFile" type="checkbox" />移除当前附件</label>}
+      </>}
     </>}
     {!isRule && !feedback && <><Field label="代码或验证入口" name="paths" value={item?.paths.join('\n')} multiline placeholder="每行一个仓库内的路径" />
       <ReferenceField records={data.records.filter((record) => record.id !== item?.id)} selected={item?.refs} /></>}

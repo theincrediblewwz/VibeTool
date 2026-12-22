@@ -8,6 +8,11 @@ if (windowClass) {
 }
 
 contextBridge.exposeInMainWorld('vibeToolDesktop', {
+  feedback: process.platform === 'win32' ? {
+    ...Object.fromEntries(['list','threads','voice','draft','arm','verify','notice','target'].map(name =>
+      [name, (...args) => ipcRenderer.invoke('feedback:' + name, ...args)])),
+    onToggle: callback => { ipcRenderer.on('record-toggle', () => callback()); },
+  } : null,
   preview: (project, id) => ipcRenderer.invoke('vibetool:preview', project, id),
   windowAction: process.platform === 'win32' ? action => ipcRenderer.send('vibetool:window', action) : null,
   onMaximized: callback => {

@@ -592,3 +592,27 @@ kbd { margin-left: auto; font: 500 13px / 1.1 var(--mono); color: #4c5365; backg
 .compare-panes select { padding: 7px; border: 1px solid var(--line); border-radius: 8px; width: 100%; }
 .compare-panes img { display: block; margin: 8px 0; width: 100%; height: clamp(165px,32vh,440px); object-fit: contain; background: var(--canvas); border-radius: 10px; }
 .compare-panes small { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.feedback-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; margin-bottom:18px; }
+.feedback-options section { padding:16px; display:grid; gap:10px; align-content:start; }
+.feedback-options h3,.capture-line,.transport,.frame-note,.frame-note>button:first-child { display:flex; align-items:center; gap:9px; }
+.feedback-options kbd { margin-left:auto; background:var(--canvas); border-radius:7px; font:13px var(--mono); padding:5px 8px; }
+.feedback-options small,.transport small { color:var(--muted); overflow-wrap:anywhere; }
+.capture-line { min-width:0; flex-wrap:wrap; }
+.capture-line select,.capture-line input { flex:1; min-width:100px; width:100%; padding:9px; background:white; border:1px solid #cdd3e0; border-radius:9px; font-size:14px; }
+.capture-line .button,.transport .button,.frame-note .button { padding:6px 10px; min-height:38px; font-size:14px; white-space:nowrap; }
+.clip-heading { padding:16px; font-weight:650; }
+.side-list > .button { margin:12px; }
+.movie { background:#171921; aspect-ratio:16/9; border-radius:12px; overflow:hidden; margin:14px 0 8px; }
+.movie .marked-frame,.movie video,.movie canvas { width:100%; height:100%; cursor:pointer; }
+.scrub { position:relative; margin:0 8px; height:36px; }
+.scrub input { width:calc(100% + 16px); margin:0 -8px; height:22px; accent-color:#262933; }
+.scrub button { position:absolute; top:23px; padding:0; transform:translateX(-50%); background:#efaf0a; border:none; width:10px; height:10px; border-radius:50%; }
+.transport { flex-wrap:wrap; font-variant-numeric:tabular-nums; margin:8px 0 20px; }
+.transport .button:last-child { margin-left:auto; }
+.frame-note { justify-content:space-between; border-top:1px solid var(--line); padding:12px 0; }
+.frame-note>button:first-child { border:none; background:transparent; text-align:left; overflow-wrap:anywhere; }
+.frame-note img { width:90px; border-radius:6px; }
+.frame-note strong { display:block; font-size:14px; }
+.rec-status { border:0; background:#612532; color:white; padding:12px; border-radius:10px; margin-top:auto; }
+@media(max-width:1100px) { .feedback-options { grid-template-columns:1fr; } }

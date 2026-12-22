@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArchiveRestore, Check, ChevronDown, CircleAlert, Folder, Images, GitBranch, House, Layers3,
-  Menu, NotebookText, Plug, Plus, Search, SlidersHorizontal, Terminal, Trash2,
+  Video, Menu, NotebookText, Plug, Plus, Search, SlidersHorizontal, Terminal, Trash2,
 } from 'lucide-react';
+import { Capture } from './capture.jsx';
+import { useRecorder } from './recorder.js';
 import { Workbench } from './workbench.jsx';
 import { Batches } from './batches.jsx';
 import { Gallery, Library } from './library.jsx';
@@ -11,13 +13,14 @@ import { Editor } from './dialogs.jsx';
 import { getWorkspace, kinds, locationFor, parseLocation, send, titles } from './data.js';
 import { Button, Empty, Modal, Row } from './ui.jsx';
 
-const primary = [['home', House], ['batches', GitBranch], ['architecture', Layers3], ['resources', Folder], ['art', Images], ['records', NotebookText]];
+const primary = [['home', House], ['batches', GitBranch], ['architecture', Layers3], ['resources', Folder], ['art', Images], ['capture', Video], ['records', NotebookText]];
 const secondary = [['rules', SlidersHorizontal], ['connect', Plug]];
 const searchShortcut = /^mac/i.test(navigator.userAgentData?.platform ?? navigator.platform) ? '⌘ K' : 'Ctrl K';
 
 function Sidebar({ data, page, go, edit, mobile }) {
   const [expanded, setExpanded] = useState(false);
   const project = data.project;
+  const recorder = useRecorder();
   function openProjectEditor(mode, item) {
     setExpanded(false);
     edit({ mode, item });
@@ -45,7 +48,9 @@ function Sidebar({ data, page, go, edit, mobile }) {
       </div>}
     </div>
     <nav aria-label="主导航">{nav(primary)}<hr />{nav(secondary)}</nav>
-    <span className="sidebar-footer"><i />本地工作区</span>
+    {recorder.phase !== 'idle' ? <button className="rec-status" onClick={() => go('capture')}>
+      {recorder.phase === 'recording' ? '● 录制中 · Ctrl Alt F9' : recorder.phase === 'retry' ? '录屏待保存' : '录屏处理中…'}
+    </button> : <span className="sidebar-footer"><i />本地工作区</span>}
   </aside>;
 }
 
@@ -146,7 +151,7 @@ export function App() {
     setMobile(false);
   };
 
-  useEffect(() => { window.scrollTo(0, 0); }, [route.page, route.project, route.page === 'art' ? route.id : null]);
+  useEffect(() => { window.scrollTo(0, 0); }, [route.page, route.project, ['art','capture'].includes(route.page) ? route.id : null]);
   const modalOpen = Boolean(editor);
   const hasProject = Boolean(data?.project);
   useEffect(() => {
@@ -184,6 +189,7 @@ export function App() {
   }
 
   function openEntry(item) {
+    if (item.kind === 'resource' && data.records.some(r => r.id === item.id && r.clipId)) return go('capture', item.id);
     if (item.kind === 'proposal') return edit({ mode: 'review', id: item.id });
     if (item.kind === 'rule') {
       const rule = data.records.find((record) => record.id === item.id);
@@ -227,6 +233,7 @@ export function App() {
     home: <Workbench {...pageProps} />,
     batches: <Batches {...pageProps} />,
     architecture: <Library key={`architecture-${data.project.id}`} {...pageProps} />,
+    capture: <Capture key={data.project.id} {...pageProps} />,
     art: <Gallery key={data.project.id} {...pageProps} />,
     resources: <Library key={`resources-${data.project.id}`} resource {...pageProps} />,
     records: <Records key={data.project.id} {...pageProps} />,

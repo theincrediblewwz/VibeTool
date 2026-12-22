@@ -1,6 +1,7 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, Tray, utilityProcess } from 'electron';
+import { installFeedback } from './feedback.js';
 import { preview } from './preview.js';
 import { applicationHome } from '../server/local-paths.js';
 
@@ -20,6 +21,7 @@ let tray;
 let origin;
 let route = '';
 let quitting = false;
+let feedback;
 
 function startBackend() {
   return new Promise((resolve, reject) => {
@@ -82,6 +84,7 @@ function showWorkspace() {
     autoHideMenuBar: true,
     ...windowChrome,
     webPreferences: {
+      backgroundThrottling: false,
       preload: join(app.getAppPath(), 'desktop', 'preload.cjs'),
       sandbox: true,
       contextIsolation: true,
@@ -97,12 +100,20 @@ function showWorkspace() {
   }
   current.webContents.on('will-prevent-unload', event => {
     const discard = dialog.showMessageBoxSync(current, {
-      type: 'question', message: '放弃尚未保存的改稿？', buttons: ['继续编辑', '放弃改稿'], defaultId: 0, cancelId: 0,
+      type: 'question', message: '放弃尚未保存的内容？', buttons: ['继续编辑', '放弃'], defaultId: 0, cancelId: 0,
     });
     if (discard === 1) event.preventDefault();
+    else quitting = false;
   });
   current.once('ready-to-show', () => current.show());
-  current.on('closed', () => { window = null; });
+  current.on('close', event => {
+    if (!quitting && feedback?.armed()) { event.preventDefault(); current.hide(); }
+  });
+  current.webContents.on('did-start-navigation', (_e, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) feedback?.reset();
+  });
+  current.webContents.on('render-process-gone', () => feedback?.reset());
+  current.on('closed', () => { feedback?.reset(); window = null; });
   current.webContents.on('did-navigate-in-page', (_event, url, mainFrame) => {
     if (mainFrame) route = new URL(url).hash;
   });
@@ -146,7 +157,18 @@ else {
   app.on('second-instance', showWorkspace);
   app.on('activate', showWorkspace);
   app.on('window-all-closed', () => {});
+  app.on('before-quit', event => {
+    if (feedback?.recording() && window) {
+      event.preventDefault();
+      showWorkspace();
+      dialog.showMessageBox(window, { message: '请先停止录屏并保存。' });
+      return;
+    }
+    if (feedback && !feedback.mayQuit()) { event.preventDefault(); return; }
+    quitting = true;
+  });
   app.on('will-quit', () => {
+    feedback?.quit();
     quitting = true;
     if (origin) rmSync(runtime, { force: true });
     backend?.kill();
@@ -155,6 +177,7 @@ else {
   app.whenReady().then(async () => {
     const trusted = event => window && event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame && event.senderFrame.url.startsWith(origin + '/');
+    if (process.platform === 'win32') feedback = installFeedback(trusted, () => window, () => tray);
     ipcMain.on('vibetool:window', (event, action) => {
       if (!trusted(event) || process.platform !== 'win32') return;
       if (action === 'minimize') window.minimize();

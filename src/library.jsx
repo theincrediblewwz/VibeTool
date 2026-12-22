@@ -128,7 +128,8 @@ function Details({ record, resource, data, reload, openEntry, edit, go, art }) {
     <header className="record-header"><div><div className="detail-meta"><Status>{record.category || kinds[record.kind]}</Status></div>
       <h2>{record.title}</h2>
     </div><Button icon={Pencil} onClick={() => edit({ mode: 'entry', item: record, kind: record.kind, art })}>{resource ? '编辑' : '提出变更'}</Button></header>
-    {resource && <ResourcePreview art={art} key={record.id} record={record} data={data} reload={reload} />}
+    {record.clipId && <Button onClick={() => go('capture', record.id)}>播放录屏与查看批注</Button>}
+    {resource && !record.clipId && <ResourcePreview art={art} key={record.id} record={record} data={data} reload={reload} />}
     {record.motivation && <LabeledText label="动机与取舍"><p className="paragraph">{record.motivation}</p></LabeledText>}
     {record.body && <LabeledText label={resource ? '用途与说明' : '职责与说明'}><p className="paragraph">{record.body}</p></LabeledText>}
     {record.design && <LabeledText label={record.kind === 'interface' ? '接口约定' : '详细设计'}><p className="inline-code paragraph">{record.design}</p></LabeledText>}
@@ -220,6 +221,7 @@ const dimensions = ['项目自定义', '稿件', '素材', '风格', '视角', '
 const groupLabel = name => ({ 角色: '人物', 场景: '风景' })[name] ?? name;
 
 function artwork(record, groups, artGroups) {
+  if (record.clipId) return null;
   const tags = record.tags ?? [];
   const category = record.category ?? '';
   const matches = group => groups[group]?.some(t => tags.includes(t) || category === t || (t.length > 1 && category.includes(t)));

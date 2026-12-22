@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dispatch, readHistory, snapshot } from './domain.js';
+import { dispatch, readHistory, saveRecording, snapshot } from './domain.js';
 import { openStore } from './store.js';
 import { RequestError, requireValue } from './validation.js';
 import { openWorkspace } from './workspace.js';
@@ -124,6 +124,20 @@ const server = createServer(async (req, res) => {
         timeline: params.get('timeline') === '1',
       };
       return workspace.withStore(options, (store) => sendJson(res, readHistory(store.read(), options)));
+    }
+    const capture = /^\/api\/recordings\/([\w-]+)\/([0-9a-f-]{36})$/.exec(url.pathname);
+    if (capture && req.method === 'POST') {
+      requireValue(req.headers.origin === 'http://' + host && hasSession(req), '请从本机工作台保存录屏。', 403);
+      requireValue(req.headers['content-type'] === 'video/webm', '需要 WebM 视频。');
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        requireValue(size <= 96 * 1024 * 1024, '录屏超过 96 MB。', 413);
+        chunks.push(chunk);
+      }
+      return workspace.withStore({ project: capture[1] }, store =>
+        sendJson(res, saveRecording(store, capture[1], capture[2], Buffer.concat(chunks))), { actor: 'user' });
     }
     const exportMatch = /^\/api\/export\/([\w-]+)$/.exec(url.pathname);
     if (req.method === 'GET' && exportMatch) {

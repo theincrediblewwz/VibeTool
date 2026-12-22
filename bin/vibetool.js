@@ -20,6 +20,7 @@ vibetool context                   查看任务单
 vibetool search "预览空白"          搜索任务、模块、资源和记录
 vibetool get ID                    读取一条记录，包含版本号、标签、改稿编号和说明
 vibetool tags                      读取预设及项目自定义标签
+vibetool video 资源编号 输出目录     导出原片和全部帧批注，frameIndex 从 0 开始
 vibetool review 资源编号 输出目录 [改稿编号]  保存底图、改稿、笔迹和说明（默认最新）
 素材标签  change 操作的 resource 数据可带 tags 字符串数组，更新时提供 id 和 version
 vibetool write --json -            从 stdin 接收一条 JSON 操作
@@ -114,7 +115,9 @@ function renderContext(context) {
     ...context.references.map((reference) => `- ${reference.title}（${reference.id}）${reference.paths.length ? ' · ' + reference.paths.join('、') : ''}`));
   for (const ref of context.references) {
     if (ref.tags?.length) lines.push(ref.title + ' · 标签 ' + ref.tags.join('、'));
-    for (const review of ref.reviews ?? []) lines.push('改稿 · ' + ref.title + ' · ' + review.note,
+    if (ref.reviews?.some(r => r.frameIndex != null)) lines.push('读取完整录屏：vibetool video ' + ref.id + ' 新目录');
+    for (const review of ref.reviews ?? []) lines.push((review.frameIndex == null ? '改稿' : '第 ' + (review.frameIndex + 1) + ' 帧 · ' +
+      review.timeMs + ' ms') + ' · ' + ref.title + ' · ' + review.note,
       '读取画面和笔迹：vibetool review ' + ref.id + ' 新目录 ' + review.id);
   }
   if (context.pendingProposals.length) lines.push('', '### 待确认的变更',
@@ -164,6 +167,34 @@ async function main() {
     return print(values.format === 'json' ? json(result) : renderContext(result));
   }
   if (command === 'tags') return print(json((await send(url, { ...scope, action: 'tags' })).groups));
+  if (command === 'video') {
+    const [id, directory] = args;
+    if (!id || !directory) fail('请指定录屏编号和新的输出目录。');
+    const { entry } = await send(url, { ...scope, action: 'get', id, kind: 'resource' });
+    if (!entry.clipId) fail('请选择录屏资源。');
+    const read = async (suffix, path) => {
+      const response = await fetch(new URL('/api/media/' + entry.projectId + '/' + entry.id + suffix, url),
+        { redirect: 'error', signal: AbortSignal.timeout(60000) });
+      if (!response.ok) fail('无法读取录屏文件。');
+      const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'video/webm': '.webm', 'application/json': '.json' };
+      const file = path + ext[response.headers.get('content-type')];
+      writeFileSync(join(directory, file), Buffer.from(await response.arrayBuffer()), { flag: 'wx' });
+      return file;
+    };
+    mkdirSync(directory);
+    const video = await read('', 'video');
+    const frames = [];
+    for (const review of entry.reviews ?? []) {
+      const files = {};
+      for (const part of ['base', 'composite', 'strokes']) {
+        files[part] = await read('/' + review.id + '/' + part, (frames.length + 1) + '-' + part);
+      }
+      frames.push({ ...review, files });
+    }
+    const manifest = { video, id, project: entry.projectId, title: entry.title, frames };
+    writeFileSync(join(directory, 'timeline.json'), json(manifest), { flag: 'wx' });
+    return print(json(manifest));
+  }
   if (command === 'review') {
     const [id, directory, reviewId] = args;
     if (!id || !directory) fail('请指定资源编号和新的输出目录。');

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Eraser, Hand, Highlighter, PenLine, Redo2, Undo2, Type } from 'lucide-react';
+import { ArrowUpRight, Eraser, Hand, Highlighter, PenLine, Redo2, Square, Undo2, Type } from 'lucide-react';
 import { Button, Modal } from './ui.jsx';
 import { send } from './data.js';
 
 const tools = [
   ['move', '移动', Hand], ['pen', '画笔', PenLine], ['highlight', '荧光笔', Highlighter],
-  ['erase', '橡皮', Eraser], ['arrow', '箭头', ArrowUpRight], ['text', '文字', Type],
+  ['erase', '橡皮', Eraser], ['arrow', '箭头', ArrowUpRight], ['rect', '矩形框', Square], ['text', '文字', Type],
 ];
 
 function paint(ctx, stroke) {
@@ -23,7 +23,10 @@ function paint(ctx, stroke) {
   } else {
     ctx.beginPath();
     ctx.moveTo(x, y);
-    if (tool === 'arrow') {
+    if (tool === 'rect') {
+      const [a, b] = points.at(-1);
+      ctx.rect(x, y, a - x, b - y);
+    } else if (tool === 'arrow') {
       const [a, b] = points.at(-1);
       const angle = Math.atan2(b - y, a - x);
       const length = Math.max(14, size * 3);
@@ -50,7 +53,7 @@ function encode(canvas, name) {
   return { name: name + (jpeg ? '.jpg' : '.png'), mime: jpeg ? 'image/jpeg' : 'image/png', base64 };
 }
 
-export function Review({ record, review, source, batches, close, saved }) {
+export function Review({ record, review, source, frame, batches, close, saved }) {
   const stage = useRef(null);
   const base = useRef(null);
   const ink = useRef(null);
@@ -140,9 +143,9 @@ export function Review({ record, review, source, batches, close, saved }) {
     if (drag.stroke.tool === 'text') return;
     const points = drag.stroke.points;
     const next = point(e);
-    if (drag.stroke.tool === 'arrow') points[1] = next;
+    if (['arrow','rect'].includes(drag.stroke.tool)) points[1] = next;
     else points.push(next);
-    if (['highlight', 'arrow'].includes(drag.stroke.tool)) {
+    if (['highlight', 'arrow', 'rect'].includes(drag.stroke.tool)) {
       redraw();
       paint(ink.current.getContext('2d'), drag.stroke);
     } else paint(ink.current.getContext('2d'), { ...drag.stroke, points: points.slice(-2) });
@@ -174,12 +177,12 @@ export function Review({ record, review, source, batches, close, saved }) {
       ctx.drawImage(ink.current, 0, 0);
       const result = await send({ action: 'save-review', project: record.projectId, id: record.id,
         version: record.version, batchId: batch || undefined, requestId: crypto.randomUUID(),
-        data: { note, width: canvas.width, height: canvas.height, strokes: strokes.slice(0, cursor),
+        data: { note, frameIndex: review?.frameIndex ?? frame?.frameIndex, timeMs: review?.timeMs ?? frame?.timeMs, width: canvas.width, height: canvas.height, strokes: strokes.slice(0, cursor),
           base: encode(base.current, 'base'), composite: encode(canvas, 'composite') } });
       saved(result.review);
     } catch (err) { setBusy(false); setError(err.message); }
   }
-  return <Modal title={record.title} className="art-review"
+  return <Modal title={record.clipId ? record.title + ' · 第 ' + ((review ?? frame).frameIndex + 1) + ' 帧' : record.title} className="art-review"
     onClose={() => { if (!busy && (!dirty || window.confirm('放弃尚未保存的改稿？'))) close(); }}>
     <div className="review-tools">
       {tools.map(([key, label, Icon]) => <button key={key} title={label} aria-label={label}
