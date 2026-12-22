@@ -110,7 +110,6 @@ function renderContext(context) {
   }
   const previous = context.latestProgress;
   if (previous) lines.push('', '### 最近进展', previous.summary, previous.verification, previous.remaining);
-  lines.push('', '美术素材入库前用 vibetool tags 查询词库，优先复用已有标签，缺少时可在 data.tags 中补充。');
   if (context.references.length) lines.push('', '### 关联资料',
     ...context.references.map((reference) => `- ${reference.title}（${reference.id}）${reference.paths.length ? ' · ' + reference.paths.join('、') : ''}`));
   for (const ref of context.references) {

@@ -237,6 +237,10 @@ test('素材词库按项目汇总，改稿关联批次并保持原附件和旧�
     assert.deepEqual(record.tags, ['交互稿', '初稿A']);
     const tags = project => send({ project, action: 'tags' }).groups.flatMap(group => group.tags);
     assert.ok(tags(project).includes('初稿A'));
+    for (const tag of ['狙击枪', '人物', '天空盒', '水体', '瀑布', '动作捕捉', '飞船', '字体']) {
+      assert.ok(tags(other).includes(tag));
+    }
+    assert.match(send({ action: 'context' }).ruleGuidance, /允许 AI.*新建项目标签/);
     assert.ok(!tags(other).includes('初稿A'));
     send({ ...change, id, version: 1, op: 'update', data: { tags: ['修订B'] } });
     assert.ok(!tags(project).includes('初稿A'));

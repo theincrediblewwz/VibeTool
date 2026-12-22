@@ -231,7 +231,7 @@ export function Connection({ data, edit }) {
         <LabeledText label="在 VibeTool 目录注册本地命令"><Command command="npm link" /></LabeledText>
         <LabeledText label="在项目仓库运行"><Command command={`vibetool link --project ${project.id} ${cliConnection()}`} />
           <p className="muted link-note">开工说明会写入仓库的 AGENTS.md，供后续会话读取。</p></LabeledText>
-        <LabeledText label="录入素材前查询标签，可补充项目自定义标签"><Command command="vibetool tags" /></LabeledText>
+        <LabeledText label="录入素材前查询词库，允许 AI 新建项目标签"><Command command="vibetool tags" /></LabeledText>
         <LabeledText label="读取最新改稿、底图、说明和笔迹"><Command command="vibetool review 资源编号 新目录" /></LabeledText>
         <LabeledText label="领取任务"><Command command="vibetool start" /></LabeledText>
         <LabeledText label="查看当前任务和开发规则"><Command command="vibetool context" /></LabeledText>

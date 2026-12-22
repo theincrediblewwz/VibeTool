@@ -34,7 +34,7 @@ npm.cmd test
 npm.cmd run desktop:package -- --platform=win32 --arch=x64
 ```
 
-输出在 `release\0.3.0\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
+输出在 `release\0.3.1\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
 
 ## 实机复验
 

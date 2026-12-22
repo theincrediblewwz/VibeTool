@@ -113,7 +113,7 @@ export function taskContext(state, project, batch = currentBatch(state, project)
   return {
     project: { id: project.id, name: project.name, demo: project.demo },
     batch: batch ? annotateBatch(state, batch) : null,
-    ruleGuidance: '通用法则适用于每个项目。项目流程补充仓库的具体做法。发现冲突时，在反馈中引用相关规则并记录影响。',
+    ruleGuidance: '通用法则适用于每个项目。项目流程补充仓库的具体做法。发现冲突时，在反馈中引用相关规则并记录影响。美术素材入库前用 vibetool tags 查询词库，优先复用已有标签。允许 AI 在 data.tags 中新建项目标签，保存后即可复用。更新时保留仍适用的标签，只选一个当前进度。',
     globalRules: records.filter((record) => record.kind === 'rule' && record.projectId === null).map(({ title, body }) => ({ title, body })),
     projectRules: records.filter((record) => record.kind === 'rule' && record.projectId === project.id).map(({ title, body }) => ({ title, body })),
     references: linked,

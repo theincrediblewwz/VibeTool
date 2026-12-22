@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArchiveRestore, Check, ChevronDown, CircleAlert, Folder, GitBranch, House, Layers3,
+  ArchiveRestore, Check, ChevronDown, CircleAlert, Folder, Images, GitBranch, House, Layers3,
   Menu, NotebookText, Plug, Plus, Search, SlidersHorizontal, Terminal, Trash2,
 } from 'lucide-react';
 import { Workbench } from './workbench.jsx';
 import { Batches } from './batches.jsx';
-import { Library } from './library.jsx';
+import { Gallery, Library } from './library.jsx';
 import { Connection, Records, Rules } from './operations.jsx';
 import { Editor } from './dialogs.jsx';
 import { getWorkspace, kinds, locationFor, parseLocation, send, titles } from './data.js';
 import { Button, Empty, Modal, Row } from './ui.jsx';
 
-const primary = [['home', House], ['batches', GitBranch], ['architecture', Layers3], ['resources', Folder], ['records', NotebookText]];
+const primary = [['home', House], ['batches', GitBranch], ['architecture', Layers3], ['resources', Folder], ['art', Images], ['records', NotebookText]];
 const secondary = [['rules', SlidersHorizontal], ['connect', Plug]];
 const searchShortcut = /^mac/i.test(navigator.userAgentData?.platform ?? navigator.platform) ? '⌘ K' : 'Ctrl K';
 
@@ -146,7 +146,7 @@ export function App() {
     setMobile(false);
   };
 
-  useEffect(() => { window.scrollTo(0, 0); }, [route.page, route.project]);
+  useEffect(() => { window.scrollTo(0, 0); }, [route.page, route.project, route.page === 'art' ? route.id : null]);
   const modalOpen = Boolean(editor);
   const hasProject = Boolean(data?.project);
   useEffect(() => {
@@ -227,6 +227,7 @@ export function App() {
     home: <Workbench {...pageProps} />,
     batches: <Batches {...pageProps} />,
     architecture: <Library key={`architecture-${data.project.id}`} {...pageProps} />,
+    art: <Gallery key={data.project.id} {...pageProps} />,
     resources: <Library key={`resources-${data.project.id}`} resource {...pageProps} />,
     records: <Records key={data.project.id} {...pageProps} />,
     rules: <Rules key={data.project.id} {...pageProps} />,

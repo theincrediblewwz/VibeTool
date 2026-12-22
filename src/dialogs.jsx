@@ -164,7 +164,8 @@ async function readPrototype(files, entry) {
 function ResourceTags({ item, groups }) {
   const [text, setText] = useState(item?.tags?.join('，') ?? '');
   const selected = text.split(/[,，]/).map(tag => tag.trim()).filter(Boolean);
-  const [group, setGroup] = useState(groups[0]?.name);
+  const [chosen, setGroup] = useState('稿件');
+  const group = groups.some(g => g.name === chosen) ? chosen : groups[0]?.name;
   return <div className="tag-picker">
     <label className="field"><span>素材标签</span>
       <input name="tags" value={text} placeholder="用逗号分隔，可输入新标签" onChange={e => setText(e.target.value)} /></label>
@@ -172,7 +173,8 @@ function ResourceTags({ item, groups }) {
       {groups.map(g => <option key={g.name}>{g.name}</option>)}</select>
       {groups.find(g => g.name === group)?.tags.map(tag => <button type="button" key={tag}
         aria-pressed={selected.includes(tag)} onClick={() => setText((selected.includes(tag)
-          ? selected.filter(value => value !== tag) : [...selected, tag]).join('，'))}>{tag}</button>)}
+          ? selected.filter(value => value !== tag)
+          : [...selected.filter(value => group !== '进度' || !groups.find(g => g.name === '进度').tags.includes(value)), tag]).join('，'))}>{tag}</button>)}
     </div>
   </div>;
 }
@@ -188,7 +190,7 @@ async function readFile(file) {
   return { name: file.name, mime: /\.html?$/i.test(file.name) && !file.type.includes('prototype+json') ? 'text/html' : file.type || (file.name.endsWith('.txt') ? 'text/plain' : ''), base64: payload };
 }
 
-function EntryEditor({ item, scope, kind, data, write, close, go }) {
+function EntryEditor({ item, scope, kind, data, write, close, go, art }) {
   const [type, setType] = useState(kind);
   const [folder, setFolder] = useState([]);
   const isRule = type === 'rule';
@@ -196,7 +198,7 @@ function EntryEditor({ item, scope, kind, data, write, close, go }) {
   const protectedEntry = architecture || isRule;
   const resource = type === 'resource';
   const feedback = type === 'feedback';
-  const nav = resource ? 'resources' : feedback ? 'records' : isRule ? 'rules' : 'architecture';
+  const nav = art ? 'art' : resource ? 'resources' : feedback ? 'records' : isRule ? 'rules' : 'architecture';
   return <Form close={close} label={protectedEntry ? '提交提案' : '保存'} archive={item ? protectedEntry ? '提议归档' : '归档' : false}
     onSave={async (form, operation) => {
       const patch = {
@@ -209,6 +211,7 @@ function EntryEditor({ item, scope, kind, data, write, close, go }) {
         if (url !== item?.url) patch.url = url;
         const file = form.get('file');
         patch.tags = value(form, 'tags').split(/[,，]/).map(tag => tag.trim()).filter(Boolean);
+        if (art && !item && !patch.tags.includes('美术资源')) patch.tags.push('美术资源');
         if (folder.length && file?.size) throw new Error('请在单个附件和交互稿目录中选择一项。');
         if (folder.length) patch.attachment = await readPrototype(folder, value(form, 'entry'));
         else if (file?.size) patch.attachment = await readFile(file);
@@ -227,10 +230,10 @@ function EntryEditor({ item, scope, kind, data, write, close, go }) {
       <select value={type} onChange={(event) => setType(event.target.value)}><option value="architecture">模块与决策</option><option value="interface">公共接口</option></select></label>}
     <Field label="标题" name="title" value={item?.title} required autoFocus maxLength={180} />
     {resource && <datalist id="art-categories">
-      {[...new Set(['交互原型', '界面设计', '场景美术', '角色设计', '道具与装备', '材质与特效', '图标与字体', '参考资料', '验证截图',
+      {[...new Set(['美术素材', '枪械', '人物', '风景', '天空', '水体', '交互原型', '界面设计', '场景美术', '角色设计', '道具与装备', '材质与特效', '图标与字体', '参考资料', '验证截图',
         ...data.records.filter(r => r.kind === 'resource' && r.category).map(r => r.category)])].map(c => <option key={c} value={c} />)}
     </datalist>}
-    {!feedback && <Field label="分类" name="category" list={resource ? 'art-categories' : undefined} value={item?.category} placeholder={resource ? '例如 UI 设计、美术素材、接口文档' : '例如 流程、模块或决策'} />}
+    {!feedback && <Field label="分类" name="category" list={resource ? 'art-categories' : undefined} value={item?.category ?? (art ? '美术素材' : undefined)} placeholder={resource ? '例如 UI 设计、美术素材、接口文档' : '例如 流程、模块或决策'} />}
     {architecture && <Field label="动机与取舍" name="motivation" value={item?.motivation} multiline />}
     <Field label={isRule ? '规则内容' : feedback ? '发现与建议' : '用途与说明'} name="body" value={item?.body} multiline required={isRule || feedback} />
     {architecture && <Field label={type === 'interface' ? '接口约定' : '详细设计'} name="design" value={item?.design} multiline />}
@@ -246,6 +249,7 @@ function EntryEditor({ item, scope, kind, data, write, close, go }) {
           {folder.filter(f => /\.html?$/i.test(f.name)).map(f =>
             <option key={f.webkitRelativePath}>{f.webkitRelativePath}</option>)}</select></label>}
       </details>
+      {item?.file && <small>选择附件将替换原稿。如需保留原稿，请在素材详情中使用「上传新版本图片」。</small>}
       {item?.file && <label className="check-field"><input name="removeFile" type="checkbox" />移除当前附件</label>}
     </>}
     {!isRule && !feedback && <><Field label="代码或验证入口" name="paths" value={item?.paths.join('\n')} multiline placeholder="每行一个仓库内的路径" />
@@ -367,7 +371,7 @@ export function Editor({ editor, data, close, openEntry, write, go }) {
     case 'project-trash': title = '项目回收站'; body = <ProjectTrash {...form} />; break;
     case 'entry':
       title = ['resource', 'feedback'].includes(kind) ? `${item ? '编辑' : '添加'}${kinds[kind]}` : `${item ? '调整' : '新增'}${kinds[kind]}`;
-      body = <EntryEditor {...form} scope={scope} kind={kind} />; break;
+      body = <EntryEditor art={editor.art} {...form} scope={scope} kind={kind} />; break;
     case 'log': title = editor.progress ? '记进展' : '提交结果'; body = <LogEditor batch={item} progress={editor.progress} write={write} close={close} />; break;
     case 'review':
       title = '查看提案';
