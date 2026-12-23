@@ -1,3 +1,5 @@
+import { pageOf } from './paging.js';
+import { Pager } from './ui.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, ClipboardList, Clock, Folder, GitPullRequest, Pencil, Search, Terminal } from 'lucide-react';
 import { LogDetail } from './batches.jsx';
@@ -53,10 +55,13 @@ export function ProposalDetail({ proposal, data, write, close, compact = false }
 
 export function Rules({ data, route, go, edit, write }) {
   const [selectedId, setSelectedId] = useState(null);
-  const global = route.id !== 'project';
+  const linked = data.records.find(r => r.kind === 'rule' && r.id === route.id);
+  const global = linked ? linked.projectId === null : route.id !== 'project';
   const rules = data.records.filter((item) => item.kind === 'rule' && (global ? item.projectId === null : item.projectId === data.project.id));
+  const rulePage = pageOf(rules, linked);
   const currentProposals = [...data.proposals].sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'));
   const selected = currentProposals.find((item) => item.id === selectedId) ?? currentProposals[0];
+  const proposals = pageOf(currentProposals, selected);
   return <>
     <TitleBar title="开发规则" description="通用法则适用于所有项目，项目流程补充当前仓库的做法。"
       actionLabel="提出变更" action={() => edit({ mode: 'entry', kind: 'rule', scope: global ? 'global' : 'project' })} />
@@ -68,7 +73,8 @@ export function Rules({ data, route, go, edit, write }) {
         </div>
         {rules.length ? <>
           <div className="rule-row rule-head"><span>规则</span><span>说明</span><span>类别</span><span /></div>
-          {rules.map((item) => <div className="rule-row" key={item.id}>
+          <Pager {...rulePage.pager} label="规则分页" change={next => go('rules', rules[next * rulePage.pager.size].id)} />
+          {rulePage.rows.map((item) => <div className="rule-row" key={item.id} aria-current={linked === item}>
             <strong>{item.title}</strong><p className="paragraph">{item.body}</p><span>{item.category && <Status>{item.category}</Status>}</span>
             <TextAction icon={Pencil} onClick={() => edit({ mode: 'entry', kind: 'rule', item, scope: global ? 'global' : 'project' })}>编辑</TextAction>
           </div>)}
@@ -76,9 +82,10 @@ export function Rules({ data, route, go, edit, write }) {
       </section>
       <aside className="panel proposal-panel">
         <h2>变更提案</h2>
+        <Pager {...proposals.pager} label="提案分页" change={next => setSelectedId(currentProposals[next * proposals.pager.size].id)} />
         {currentProposals.length > 1 && <label className="field"><span>提案列表</span>
           <select aria-label="选择提案" value={selected?.id} onChange={(event) => setSelectedId(event.target.value)}>
-            {currentProposals.map((item) => <option key={item.id} value={item.id}>{decisionStatus[item.status][0]} · {item.title}</option>)}
+            {proposals.rows.map((item) => <option key={item.id} value={item.id}>{decisionStatus[item.status][0]} · {item.title}</option>)}
           </select></label>}
         <ProposalDetail key={selected?.id} proposal={selected} data={data} write={write} compact />
       </aside>
@@ -108,7 +115,8 @@ function BatchHistory({ group, project, revision, selectedId, pick }) {
 
 function HistoryTree({ project, history, selectedId, pick }) {
   const [openBatch, setOpenBatch] = useState(null);
-  const groups = history?.groups ?? [];
+  const [groupPage, setGroupPage] = useState(0);
+  const { rows: groups, pager } = pageOf(history?.groups ?? [], null, 30, groupPage);
   const unassigned = groups.find((group) => group.id === 'unassigned');
   const goals = groupBatches(groups.filter((group) => group !== unassigned));
   const count = (batches) => batches.reduce((total, batch) => total + batch.count, 0);
@@ -120,14 +128,16 @@ function HistoryTree({ project, history, selectedId, pick }) {
     </HistoryFolder>;
   }
   if (!groups.length) return <p className="quiet-empty">还没有执行记录。</p>;
-  return <div className="history-tree history-scroll">
+  return <>
+    <Pager {...pager} label="历史批次分页" change={next => { setOpenBatch(null); setGroupPage(next); }} />
+    <div className="history-tree history-scroll" key={pager.index}>
     {goals.map(([goal, phases]) => <HistoryFolder key={goal} title={goal} count={count([...phases.values()].flat())}>
       {[...phases].map(([phase, batches]) => <HistoryFolder key={phase} title={phase} count={count(batches)}>
         {batches.map(renderBatch)}
       </HistoryFolder>)}
     </HistoryFolder>)}
     {unassigned && renderBatch(unassigned)}
-  </div>;
+  </div></>;
 }
 
 export function Records({ data, route, go, edit, openFile }) {
@@ -144,8 +154,9 @@ export function Records({ data, route, go, edit, openFile }) {
     .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)) : [];
   const filtered = feedback.filter((item) => [item.title, item.body].join(' ').toLowerCase().includes(term.toLowerCase()));
   const target = feedback.find((item) => item.id === route.id);
-  const selected = feedbackView ? target ?? filtered[0] : request.result?.selected;
-  const rows = feedbackView ? filtered : request.result?.logs ?? [];
+  const feedbackPage = pageOf(filtered, target);
+  const rows = feedbackView ? feedbackPage.rows : request.result?.logs ?? [];
+  const selected = feedbackView ? rows.find(item => item === target) ?? rows[0] : request.result?.selected;
   useEffect(() => {
     const container = list.current;
     const row = route.id && container?.querySelector('[aria-current="true"]');
@@ -160,6 +171,9 @@ export function Records({ data, route, go, edit, openFile }) {
     setQuery('');
     setPage(1);
   }
+  useEffect(() => {
+    if (feedbackView && target && term && !filtered.includes(target)) setQuery('');
+  }, [route.id]);
   function updateQuery(value) {
     setQuery(value);
     goToPage(1);
@@ -201,7 +215,8 @@ export function Records({ data, route, go, edit, openFile }) {
             <RecordRows items={rows} selectedId={selected?.id} pick={pick} />
             {!rows.length && <HistoryStatus request={request} empty={term ? '没有匹配的记录。' : feedbackView ? '还没有反馈。' : '还没有执行记录。'} />}
           </div>
-          <HistoryPager request={request} onPage={goToPage} />
+          {feedbackView ? <Pager {...feedbackPage.pager} label="反馈分页" change={next => pick(filtered[next * feedbackPage.pager.size].id)} />
+            : <HistoryPager request={request} onPage={goToPage} />}
         </>}
       </aside>
       {selected ? <article className="panel record-detail">

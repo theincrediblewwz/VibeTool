@@ -616,3 +616,10 @@ kbd { margin-left: auto; font: 500 13px / 1.1 var(--mono); color: #4c5365; backg
 .frame-note strong { display:block; font-size:14px; }
 .rec-status { border:0; background:#612532; color:white; padding:12px; border-radius:10px; margin-top:auto; }
 @media(max-width:1100px) { .feedback-options { grid-template-columns:1fr; } }
+
+.paged-rows { max-height: clamp(240px, 57vh, 760px); overflow: auto; scrollbar-gutter: stable; }
+.paged-rows .side-row:focus-visible { outline-offset: -2px; }
+.history-pager small { flex-basis: 100%; text-align: center; font-size: 12px; }
+.history-pager select { max-width: 100%; }
+.rule-row[aria-current=true] { background: var(--highlight); }
+.gallery .history-pager small { flex-basis: auto; }

@@ -1,5 +1,9 @@
 # Windows 桌面版
 
+## 列表分页
+
+0.4.1 起，架构与决策、任务路线、规则、提案、工作记录、历史批次分组、反馈和帧批注每页最多 30 条。资源和录屏每页 10 条，美术资源每页 12 张，改稿版本每页 6 条。超过一页后可用上一页、下一页和页码选择器。搜索与分类先筛选再分页。执行历史继续使用服务端分页，其余列表在界面按页显示，项目存储格式不变。
+
 ## 启动与退出
 
 解压与设备架构匹配的完整应用包，打开 `VibeTool.exe`。Windows 圆角窗口控件位于顶栏右侧，搜索快捷键为 `Ctrl+K`。关闭窗口后，本地工作区继续服务。双击通知区域的 VibeTool 图标可以重开窗口，通过图标菜单中的「退出 VibeTool」结束应用和后台。
@@ -34,7 +38,7 @@ npm.cmd test
 npm.cmd run desktop:package -- --platform=win32 --arch=x64
 ```
 
-输出在 `release\0.4.0\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
+输出在 `release\0.4.1\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
 
 ## 实机复验
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Folder } from 'lucide-react';
+import { ChevronRight, Folder } from 'lucide-react';
 import { getHistory } from './data.js';
-import { Button } from './ui.jsx';
+import { Button, Pager } from './ui.jsx';
 
 export function useHistory({ project, query = '', batch = '', focus = '', page = 1,
   detail = false, timeline = false, enabled = true, revision }) {
@@ -49,13 +49,7 @@ export function HistoryPager({ request, onPage, label = '工作记录分页' }) 
   const result = request.result ?? request.lastResult;
   if (!result) return null;
   const { page, pageSize, total } = result;
-  const last = Math.ceil(total / pageSize);
-  if (last <= 1) return null;
-  return <nav className="history-pager" aria-label={label}>
-    <Button icon={ChevronLeft} disabled={page <= 1} onClick={() => onPage(page - 1)}>上一页</Button>
-    <span aria-live="polite">第 {page} / {last} 页</span>
-    <Button className="pager-next" icon={ChevronRight} disabled={page >= last} onClick={() => onPage(page + 1)}>下一页</Button>
-  </nav>;
+  return <Pager label={label} total={total} size={pageSize} index={page - 1} change={index => onPage(index + 1)} />;
 }
 
 export function HistoryFolder({ title, count, defaultOpen = false, open, onOpen, className = '', children }) {

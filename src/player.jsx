@@ -1,3 +1,5 @@
+import { pageOf } from './paging.js';
+import { Pager } from './ui.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, StepBack, StepForward, PenLine } from 'lucide-react';
 import { Button } from './ui.jsx';
@@ -18,6 +20,7 @@ function locate(times, time) {
 }
 
 export function Player({ record, data, reload }) {
+  const [notePage, setNotePage] = useState(0);
   const [frames, setFrames] = useState([]);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -101,6 +104,7 @@ export function Player({ record, data, reload }) {
     catch (err) { setPlaying(false); setError(err.message); }
   }
   const notes = [...(record.reviews ?? [])].sort((a,b) => a.frameIndex - b.frameIndex);
+  const comments = pageOf(notes, null, 30, notePage);
   return <article className="panel record-detail player">
     <h2>{record.title}</h2>
     <div className="movie">
@@ -114,7 +118,7 @@ export function Player({ record, data, reload }) {
       <div className="scrub">
         <input type="range" aria-label="逐帧定位" min="0" max={frames.length - 1} value={index} onChange={e => seek(+e.target.value)} />
         {notes.map(n => <button key={n.id} aria-label={'定位第 ' + (n.frameIndex + 1) + ' 帧'} title={n.note}
-          style={{ left: 100 * n.frameIndex / Math.max(1, frames.length - 1) + '%' }} onClick={() => seek(n.frameIndex, n)} />)}
+          style={{ left: 100 * n.frameIndex / Math.max(1, frames.length - 1) + '%' }} onClick={() => { setNotePage(Math.floor(notes.indexOf(n) / 30)); seek(n.frameIndex, n); }} />)}
       </div>
       <div className="transport">
         <Button aria-label="上一帧" icon={StepBack} disabled={!index} onClick={() => seek(index - 1)} />
@@ -126,7 +130,8 @@ export function Player({ record, data, reload }) {
           setSession(annotation ? { record, review: annotation } : { record, source: canvas.current.toDataURL(), frame: { frameIndex: index, timeMs: frames[index] * 1000 } })}>{annotation ? '继续批注' : '批注此帧'}</Button>
       </div>
       <h3>帧批注 · {notes.length}</h3>
-      {notes.map(n => <div className="frame-note" key={n.id}>
+      <Pager {...comments.pager} label="帧批注分页" change={setNotePage} />
+      {comments.rows.map(n => <div className="frame-note" key={n.id}>
         <button onClick={() => seek(n.frameIndex, n)}>
           <img loading="lazy" src={url + '/' + n.id + '/composite'} alt="" />
           <span><strong>{clock(n.timeMs)} · 第 {n.frameIndex + 1} 帧　{n.batchId}</strong>{n.note}</span>

@@ -1,20 +1,10 @@
+import { pageOf } from './paging.js';
+import { Pager, PageRows } from './ui.jsx';
 import { Review } from './review.jsx';
 import { useRef, useState } from 'react';
 import { BookOpen, ExternalLink, FileText, Image, Layers3, Link2, Pencil, Search } from 'lucide-react';
 import { kinds } from './data.js';
 import { Button, Empty, LabeledText, Row, Status, TextAction, TitleBar, Tokens } from './ui.jsx';
-
-function Pager({ total, size, index, change }) {
-  const pages = Math.ceil(total / size);
-  if (pages < 2) return null;
-  return <nav aria-label="翻页" className="history-pager">
-    <Button disabled={!index} onClick={() => change(index - 1)}>上一页</Button>
-    <select aria-label="页码" value={index} onChange={e => change(Number(e.target.value))}>
-      {Array.from({ length: pages }, (_, i) => <option key={i} value={i}>{i + 1} / {pages}</option>)}
-    </select>
-    <Button disabled={index + 1 >= pages} onClick={() => change(index + 1)}>下一页</Button>
-  </nav>;
-}
 
 function source(record) {
   if (record.file) return `/api/media/${record.projectId}/${record.id}`;
@@ -27,7 +17,7 @@ function imageSource(record, href) {
 
 function ResourcePreview({ record, data, reload, art }) {
   const upload = useRef(null);
-  const [limit, setLimit] = useState(6);
+  const [versionPage, setVersionPage] = useState(0);
   const [compare, setCompare] = useState(null);
   async function newImage(event) {
     const file = event.target.files[0];
@@ -48,6 +38,7 @@ function ResourcePreview({ record, data, reload, art }) {
   const [error, setError] = useState('');
   const prototype = ['text/html', 'application/vnd.vibetool.prototype+json'].includes(record.file?.mime);
   const versions = record.reviews ?? [];
+  const history = pageOf(versions.toReversed(), null, 6, versionPage);
   async function launch() {
     setWaiting(true);
     setError('');
@@ -104,19 +95,19 @@ function ResourcePreview({ record, data, reload, art }) {
           {n > 0 && <small>{versions[n - 1].note}</small>}
         </div>)}
       </div>}
+      <Pager {...history.pager} change={setVersionPage} label="版本分页" />
       <div className="version-chain">
-      {versions.slice(-limit).reverse().map((review, i) => <button key={review.id} className="review-card"
+      {history.rows.map((review, i) => <button key={review.id} className="review-card"
         onClick={() => setSession({ record, review })}>
         <img loading="lazy" src={`/api/media/${record.projectId}/${record.id}/${review.id}/composite`} alt="" />
-        <span><strong>V{versions.length - i} {i === 0 && '· 最新'}　{review.batchId}</strong>
+        <span><strong>V{versions.length - history.pager.index * 6 - i} {history.pager.index === 0 && i === 0 && '· 最新'}　{review.batchId}</strong>
           <small>{new Date(review.createdAt).toLocaleString()}</small>{review.note}</span>
         <b>继续编辑</b>
       </button>)}
       </div>
-      {versions.length > limit && <TextAction onClick={() => setLimit(limit + 6)}>查看更早版本（剩余 {versions.length - limit}）</TextAction>}
     </LabeledText>}
     {session && <Review {...session} batches={data.batches} close={() => setSession(null)}
-      saved={() => { setSession(null); reload(); }} />}
+      saved={() => { setVersionPage(0); setSession(null); reload(); }} />}
   </>;
 }
 
@@ -170,14 +161,13 @@ export function Library({ data, reload, route, go, edit, openEntry, resource = f
   const options = resource ? [...new Set(all.map((item) => item.category).filter(Boolean))].map((item) => [item, item])
     : [['architecture', '模块与决策'], ['interface', '公共接口']];
   const filtered = all.filter((item) => matchesCategory(item, filter, resource) && matchesQuery(item, query) && (!tag || item.tags?.includes(tag)));
-  const size = 10;
-  const index = resource ? Math.max(0, Math.floor(filtered.indexOf(target) / size)) : 0;
-  const visible = resource ? filtered.slice(index * size, index * size + size) : filtered;
+  const size = resource ? 10 : 30;
+  const { rows: visible, pager } = pageOf(filtered, target, size);
   const selected = visible.find(item => item.id === route.id) ?? visible[0];
   const create = () => edit({ mode: 'entry', kind: resource ? 'resource' : filter === 'interface' ? 'interface' : 'architecture' });
   function updateFilters(nextQuery, nextFilter, nextTag = tag) {
     setControls({ recordId: route.id, query: nextQuery, filter: nextFilter, tag: nextTag });
-    if (target && (resource || !matchesCategory(target, nextFilter, resource) || !matchesQuery(target, nextQuery))) go(page);
+    if (target) go(page);
   }
 
   return <>
@@ -197,16 +187,18 @@ export function Library({ data, reload, route, go, edit, openEntry, resource = f
               className={filter === value ? 'selected' : ''} aria-pressed={filter === value} onClick={() => updateFilters(query, value)}>{label}</button>)}
           </div>
         </div>
-        {resource && <Pager total={filtered.length} size={size} index={index} change={next => {
+        <Pager {...pager} change={next => {
           go(page, filtered[next * size].id);
           window.scrollTo(0, 0);
-        }} />}
+        }} />
+        <PageRows index={pager.index} selectedId={selected?.id}>
         {visible.map((item) => <Row key={item.id} className={`side-row library-row ${selected?.id === item.id ? 'selected' : ''}`}
           aria-current={selected?.id === item.id ? 'true' : undefined} onClick={() => go(page, item.id)}>
           <span className="resource-icon">{resource ? (imageSource(item, source(item)) ? item.file ? <img loading="lazy" src={source(item)} alt="" /> : <Image size={18} /> : <Link2 size={18} />)
             : item.kind === 'interface' ? <Link2 size={18} /> : <Layers3 size={18} />}</span>
           <span><strong>{item.title}</strong><small>{item.category || kinds[item.kind]}</small></span>
         </Row>)}
+        </PageRows>
         {!filtered.length && <Empty icon={BookOpen}>{all.length ? '没有匹配的条目。' : resource ? '还没有资源。' : '还没有架构记录。'}</Empty>}
       </aside>
       {selected ? <Details reload={reload} record={selected} resource={resource} data={data} openEntry={openEntry} edit={edit} go={go} /> :

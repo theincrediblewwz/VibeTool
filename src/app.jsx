@@ -151,7 +151,7 @@ export function App() {
     setMobile(false);
   };
 
-  useEffect(() => { window.scrollTo(0, 0); }, [route.page, route.project, ['art','capture'].includes(route.page) ? route.id : null]);
+  useEffect(() => { window.scrollTo(0, 0); }, [route.page, route.project, ['art','capture','batches','rules','architecture','resources'].includes(route.page) ? route.id : null]);
   const modalOpen = Boolean(editor);
   const hasProject = Boolean(data?.project);
   useEffect(() => {
@@ -191,10 +191,7 @@ export function App() {
   function openEntry(item) {
     if (item.kind === 'resource' && data.records.some(r => r.id === item.id && r.clipId)) return go('capture', item.id);
     if (item.kind === 'proposal') return edit({ mode: 'review', id: item.id });
-    if (item.kind === 'rule') {
-      const rule = data.records.find((record) => record.id === item.id);
-      return go('rules', rule?.projectId === null ? 'global' : 'project');
-    }
+    if (item.kind === 'rule') return go('rules', item.id);
     const page = { batch: 'batches', architecture: 'architecture', interface: 'architecture', resource: 'resources',
       feedback: 'records', log: 'records' }[item.kind];
     if (page) go(page, item.id);

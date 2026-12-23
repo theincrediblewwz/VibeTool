@@ -77,3 +77,30 @@ export function Tokens({ values, empty }) {
   if (!values?.length) return empty ? <span className="muted">{empty}</span> : null;
   return <ul className="tokens">{values.map((value) => <li key={value}><code>{value}</code></li>)}</ul>;
 }
+
+export function PageRows({ children, index, selectedId }) {
+  const list = useRef(null);
+  useEffect(() => {
+    const box = list.current;
+    const row = box.querySelector('[aria-current="true"]');
+    if (!row) { box.scrollTop = 0; return; }
+    const bounds = box.getBoundingClientRect();
+    const position = row.getBoundingClientRect();
+    if (position.top < bounds.top) box.scrollTop += position.top - bounds.top;
+    else if (position.bottom > bounds.bottom) box.scrollTop += position.bottom - bounds.bottom;
+  }, [index, selectedId]);
+  return <div ref={list} className="paged-rows" key={index}>{children}</div>;
+}
+
+export function Pager({ total, size, index, change, label = "翻页" }) {
+  const pages = Math.ceil(total / size);
+  if (pages < 2) return null;
+  return <nav aria-label={label} className="history-pager">
+    <Button disabled={!index} onClick={() => change(index - 1)}>上一页</Button>
+    <select aria-label="页码" value={index} onChange={e => change(Number(e.target.value))}>
+      {Array.from({ length: pages }, (_, i) => <option key={i} value={i}>{i + 1} / {pages}</option>)}
+    </select>
+    <Button disabled={index + 1 >= pages} onClick={() => change(index + 1)}>下一页</Button>
+    <small aria-live="polite">第 {index * size + 1}–{Math.min(total, (index + 1) * size)} 条，共 {total} 条</small>
+  </nav>;
+}

@@ -55,7 +55,7 @@ async function connect() {
     else waiter.resolve(msg.result);
   });
   try {
-    await rpc('initialize', { clientInfo: { name: 'vibetool', title: 'VibeTool', version: '0.4.0' } });
+    await rpc('initialize', { clientInfo: { name: 'vibetool', title: 'VibeTool', version: '0.4.1' } });
     write({ method: 'initialized', params: {} });
     return { rpc, stop, track: id => { active = id; } };
   } catch (err) { stop(); throw err; }

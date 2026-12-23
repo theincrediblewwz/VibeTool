@@ -1,3 +1,5 @@
+import { pageOf } from './paging.js';
+import { Pager, PageRows } from './ui.jsx';
 import { useState } from 'react';
 import { CheckSquare, ClipboardList, FileText, Layers3, Pencil, Play, Search, Target } from 'lucide-react';
 import { date, groupBatches, outcomes } from './data.js';
@@ -76,11 +78,15 @@ function BatchDetail({ batch, data, go, edit, write, openEntry, openFile }) {
 export function Batches({ data, route, go, edit, write, openEntry, openFile }) {
   const id = route.id ?? data.project.currentBatchId ?? data.nextBatchId;
   const selected = data.batches.find((item) => item.id === id) ?? data.batches[0];
-  const grouped = groupBatches(data.batches);
+  const ordered = groupBatches(data.batches).flatMap(([, phases]) => [...phases.values()].flat());
+  const { rows, pager } = pageOf(ordered, selected);
+  const grouped = groupBatches(rows);
   return <>
     <TitleBar title="任务路线" actionLabel="新建批次" action={() => edit({ mode: 'batch' })} />
     {selected ? <div className="split-layout">
       <aside className="panel side-list history-tree task-tree">
+        <Pager {...pager} label="任务路线分页" change={next => go('batches', ordered[next * pager.size].id)} />
+        <PageRows index={pager.index} selectedId={selected?.id}>
         {grouped.map(([goal, phases]) => {
           const groups = [...phases].map(([phase, batches]) => ({ phase, batches, active: batches.includes(selected) }));
           const active = groups.some((group) => group.active);
@@ -94,6 +100,7 @@ export function Batches({ data, route, go, edit, write, openEntry, openFile }) {
             </HistoryFolder>)}
           </HistoryFolder>;
         })}
+        </PageRows>
       </aside>
       <BatchDetail key={`${data.project.id}:${selected.id}`} batch={selected} data={data} edit={edit} go={go} write={write} openEntry={openEntry} openFile={openFile} />
     </div> : <div className="panel"><Empty icon={ClipboardList}>还没有批次。新建一批后，可以按长期目标和阶段查看。</Empty></div>}

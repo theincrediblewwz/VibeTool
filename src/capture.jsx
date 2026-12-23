@@ -1,3 +1,5 @@
+import { pageOf } from './paging.js';
+import { Pager } from './ui.jsx';
 import { useEffect, useState } from 'react';
 import { Mic, Video, Square, Pencil } from 'lucide-react';
 import { Button, TitleBar, Row, Empty } from './ui.jsx';
@@ -91,7 +93,7 @@ function Controls({ project, go, selectedClip }) {
 export function Capture({ data, route, go, reload, edit }) {
   const clips = data.records.filter(record => record.clipId).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
   const selected = clips.find(c => c.id === route.id) ?? clips[0];
-  const [limit, setLimit] = useState(10);
+  const { rows, pager } = pageOf(clips, selected, 10);
   const { saved } = useRecorder();
   useEffect(() => { if (saved?.projectId === data.project.id) reload(); }, [saved, data.project.id, reload]);
   return <>
@@ -100,11 +102,11 @@ export function Capture({ data, route, go, reload, edit }) {
     <div className="split-layout library-layout">
       <aside className="panel side-list">
         <div className="clip-heading">项目录屏 · {clips.length}</div>
-        {clips.slice(0,limit).map(c => <Row key={c.id} className={'side-row library-row ' + (c.id === selected?.id ? 'selected' : '')}
+        <Pager {...pager} label="录屏分页" change={next => go('capture', clips[next * pager.size].id)} />
+        {rows.map(c => <Row key={c.id} className={'side-row library-row ' + (c.id === selected?.id ? 'selected' : '')}
           onClick={() => go('capture', c.id)}>
           <span><strong>{c.title}</strong><small>{(c.byteLength / 1048576).toFixed(1)} MB · {c.reviews?.length ?? 0} 条批注</small></span>
         </Row>)}
-        {limit < clips.length && <Button onClick={() => setLimit(limit + 10)}>更多录屏</Button>}
         {selected && <Button icon={Pencil} onClick={() => edit({ mode: 'entry', kind: 'resource', item: selected })}>编辑录屏资料</Button>}
       </aside>
       {selected ? <Player key={selected.id} record={selected} data={data} reload={reload} /> :
