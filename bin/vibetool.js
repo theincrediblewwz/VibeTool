@@ -23,6 +23,17 @@ vibetool get ID1 ID2 ...           一次读取 1 至 200 条，按首次出现�
 vibetool get-many ID ...           始终输出批量结果，含 entries、failed、duplicates
 vibetool get --json -              从 stdin 读取 {"ids":["ID1","ID2"]}，也可用文件名替代 -
 批量读取有未命中项时仍输出结果，退出码为 2。整次请求失败时退出码为 1。
+vibetool studio                    列出项目视图、表格、Prompt、近期人工变更和待生成请求
+vibetool studio ID [版本号]         读取最新或指定版本的 document 和 changes，未保存的投影视图版本为 0
+vibetool studio-image 图片ID 新文件   导出表格图片。读取时 imageId 引用原图，写回原样保留
+vibetool diff ID [版本号]           仅读取一次变更前后对比，完整内容用 studio 读取
+vibetool changes [页码] [文档ID]    读取变更历史，每页 30 条，按时间倒序
+vibetool write --json -            保存结构、图文表格和 Prompt，传最新版本号防止覆盖
+{"action":"studio-save","version":0,"document":{"id":"combat-plan","type":"map","title":"战斗","nodes":[{"id":"root","title":"战斗"},{"id":"hit","parent":"root","title":"受击","note":"核对硬直"}],"text":"请实现战斗反馈","pending":false}}
+{"action":"studio-save","version":0,"document":{"id":"combat-table","type":"sheet","scope":"architecture","title":"反馈表","columns":["意见"],"nodes":[{"id":"row1","cells":[{"text":"请复验","fill":"#FFF0C3","bold":true}]}]}}
+type=prompt 用 title 和 text。sheet 单元格可含 text、image（图片 data URL）、font、size、bold、italic、fill、color、align。
+type=view 用 studio batches|architecture|resources|art 先取全量 document，再按节点 id 与 parent 整理，原条目以 ref 引用，改名用 alias，说明用 note。原文仍走 change 或批次接口。
+整份写回 document（含未改节点和单元格）。收到 409 请重读合并。待生成 map 请读取完整层级、按说明写 text，保留节点并将 pending 设为 false。
 vibetool tags                      读取预设及项目自定义标签
 vibetool video 资源编号 输出目录     导出原片和全部帧批注，frameIndex 从 0 开始
 vibetool review 资源编号 输出目录 [改稿编号]  保存底图、改稿、笔迹和说明（默认最新）
@@ -131,6 +142,17 @@ function renderContext(context) {
     ...context.pendingProposals.map((item) => `- ${item.title}（${item.id}）：${item.reason}`));
   if (context.approvedProposals.length) lines.push('', '### 已确认的方案',
     ...context.approvedProposals.map((item) => `- ${item.title}（${item.id}）：${item.reason}。方案：${JSON.stringify(item.patch)}。验证：${item.verificationPlan}`));
+  if (context.studio) {
+    lines.push('', '### 项目白板与表格', 'vibetool studio · ' + context.studio.counts + ' 份已保存文档');
+    if (context.studio.position) {
+      const {path,note} = context.studio.position;
+      lines.push('当前批次位置：' + path.join(' / '));
+      if (note) lines.push('节点批注：' + note);
+    }
+    for (const item of context.studio.requests) lines.push('- 待生成 Prompt：' + item.title + ' · vibetool studio ' + item.id + ' · v' + item.version);
+    for (const item of context.studio.changes) lines.push('- 人工变更：' + item.title + ' · ' + item.summary + ' · vibetool diff ' + item.id + ' ' + item.version);
+  }
+  if (context.quickRequirements?.length) lines.push('', '### 本次快捷要求', ...context.quickRequirements.map((s,i) => (i+1) + '. ' + s));
   return lines.join('\n');
 }
 
@@ -172,6 +194,26 @@ async function main() {
     const input = values.json ? readInput(values.json) : {};
     const result = await send(url, { ...input, ...scope, action: command, batchId: values.batch ?? input.batchId });
     return print(values.format === 'json' ? json(result) : renderContext(result));
+  }
+  if (command === 'studio-image') {
+    const [hash, target] = args;
+    if (!/^[a-f0-9]{64}$/.test(hash) || !target) fail('请提供表格图片编号和新的文件路径。');
+    const { project: owner } = await send(url, { ...scope, action:'project' });
+    const response = await fetch(new URL('/api/studio-image/' + owner.id + '/' + hash, url),
+      { redirect:'error', signal:AbortSignal.timeout(15000) });
+    if (!response.ok) fail('读取单元格图片失败。');
+    writeFileSync(target, Buffer.from(await response.arrayBuffer()), { flag:'wx' });
+    return print(json({file:target,mime:response.headers.get('content-type')}));
+  }
+  if (['studio','changes','diff'].includes(command)) {
+    if (command === 'diff' && !args.length) fail('请指定文档编号。');
+    if (args.length > 2) fail('参数过多。运行 vibetool help 查看格式。');
+    const read = command !== 'changes';
+    const value = read ? args[1] : args[0];
+    if (value !== undefined && !/^[1-9]\d*$/.test(value)) fail('版本或页码应为正整数。');
+    const query = read ? { action: command === 'diff' ? 'studio-diff' : 'studio', id: args[0], version: value && Number(value) }
+      : { action: 'studio-history', page: value && Number(value), id: args[1] };
+    return print(json(await send(url, { ...scope, ...query })));
   }
   if (command === 'tags') return print(json((await send(url, { ...scope, action: 'tags' })).groups));
   if (command === 'video') {

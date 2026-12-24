@@ -1,6 +1,6 @@
 const titles = {
   home: '工作台', batches: '任务路线', architecture: '架构与决策', resources: '资源库', art: '美术资源', capture: '录屏与反馈',
-  records: '工作记录', rules: '开发规则', connect: 'AI 接入',
+  records: '工作记录', rules: '开发规则', connect: 'AI 接入', prompt: 'Prompt',
 };
 export { titles };
 

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArchiveRestore, Check, ChevronDown, CircleAlert, Folder, Images, GitBranch, House, Layers3,
-  Video, Menu, NotebookText, Plug, Plus, Search, SlidersHorizontal, Terminal, Trash2,
+  Video, MessageSquareText, Menu, NotebookText, Plug, Plus, Search, SlidersHorizontal, Terminal, Trash2,
 } from 'lucide-react';
+import { PromptLibrary, ProjectView } from './studio.jsx';
+import { Changes } from './changes.jsx';
 import { Capture } from './capture.jsx';
 import { desktop, useRecorder } from './recorder.js';
 import { Workbench } from './workbench.jsx';
@@ -11,10 +13,10 @@ import { Gallery, Library } from './library.jsx';
 import { Connection, Records, Rules } from './operations.jsx';
 import { Editor } from './dialogs.jsx';
 import { getWorkspace, kinds, locationFor, parseLocation, send, titles } from './data.js';
-import { Button, Empty, Modal, Row } from './ui.jsx';
+import { Button, Empty, Modal, Row, Toolbar } from './ui.jsx';
 
 const primary = [['home', House], ['batches', GitBranch], ['architecture', Layers3], ['resources', Folder], ['art', Images], ['capture', Video], ['records', NotebookText]];
-const secondary = [['rules', SlidersHorizontal], ['connect', Plug]];
+const secondary = [['rules', SlidersHorizontal], ['connect', Plug], ['prompt', MessageSquareText]];
 const searchShortcut = /^mac/i.test(navigator.userAgentData?.platform ?? navigator.platform) ? '⌘ K' : 'Ctrl K';
 
 function Sidebar({ data, page, go, edit, mobile }) {
@@ -140,13 +142,16 @@ function useWorkspace(project) {
 
 export function App() {
   const route = useLocation();
+  const [toolbar, setToolbar] = useState(null);
   const { data, error, reload } = useWorkspace(route.project);
   const [editor, edit] = useState(null);
   const [search, setSearch] = useState(null);
   const [mobile, setMobile] = useState(false);
   const [toast, setToast] = useState(null);
   const close = () => edit(null);
-  const go = (page, id = null, project = data?.project?.id) => {
+  const beforeNavigate = useRef(null);
+  const go = async (page, id = null, project = data?.project?.id) => {
+    if (beforeNavigate.current && !(await beforeNavigate.current())) return;
     location.hash = locationFor(page, id, project).slice(1);
     setMobile(false);
   };
@@ -224,16 +229,18 @@ export function App() {
     {feedbackToast}
   </main>;
 
-  const pageProps = { data, reload, route, go, edit, write, openEntry,
+  const pageProps = { data, reload, route, go, beforeNavigate, edit, write, openEntry,
     openFile: (path, sourceLog) => setSearch({ path, sourceLog }) };
+  const studioView = ['batches','architecture','resources','art'].includes(route.page) && route.id?.startsWith('@');
   const pages = {
+    prompt: <PromptLibrary key={data.project.id} {...pageProps} />,
     home: <Workbench {...pageProps} />,
     batches: <Batches {...pageProps} />,
     architecture: <Library key={`architecture-${data.project.id}`} {...pageProps} />,
     capture: <Capture key={data.project.id} {...pageProps} />,
     art: <Gallery key={data.project.id} {...pageProps} />,
     resources: <Library key={`resources-${data.project.id}`} resource {...pageProps} />,
-    records: <Records key={data.project.id} {...pageProps} />,
+    records: route.id === '@changes' ? <Changes key={data.project.id} {...pageProps} /> : <Records key={data.project.id} {...pageProps} />,
     rules: <Rules key={data.project.id} {...pageProps} />,
     connect: <Connection {...pageProps} />,
   };
@@ -243,7 +250,8 @@ export function App() {
     <div className="content-shell">
       <header className="top-bar">
         <button type="button" className="icon-button mobile-menu-button" aria-label="打开导航" onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
-        <div className="breadcrumbs"><button type="button" onClick={() => go('home')}>{data.project.name}</button><span aria-hidden="true">/</span><span>{titles[route.page]}</span></div>
+        <div ref={setToolbar} className="tools-mount" />
+        <span className="fallback-title">{titles[route.page]}</span>
         <button type="button" className="global-search" aria-label="搜索工作区" onClick={() => setSearch({})}><Search size={21} />
           <span>搜索任务、模块、资源…</span><kbd>{searchShortcut}</kbd></button>
       </header>
@@ -253,7 +261,9 @@ export function App() {
           <span>找不到项目数据库。请重新选择包含原数据库的目录。</span>
           <Button onClick={() => edit({ mode: 'project', item: data.project })}>更新项目位置</Button>
         </div>}
-        {pages[route.page]}
+        <Toolbar.Provider value={toolbar}>
+          {studioView ? <ProjectView key={data.project.id+route.page} {...pageProps}/> : pages[route.page]}
+        </Toolbar.Provider>
       </main>
     </div>
     {editorDialog}

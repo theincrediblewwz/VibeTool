@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { studioTables } from './studio-store.js';
 import { seed } from './seed.js';
 
 export function workspaceTables(database, schema = 'main', initialize = true) {
@@ -16,6 +17,7 @@ export function workspaceTables(database, schema = 'main', initialize = true) {
     );
   `);
   return {
+    studio: studioTables(database, schema),
     read() {
       const row = database.prepare(`SELECT body FROM ${schema}.workspace WHERE id = 1`).get();
       return row ? JSON.parse(row.body) : null;
@@ -61,6 +63,7 @@ export function openStore(path, initialState = seed) {
   });
   return {
     ...tables,
+    studioWrite: change => inTransaction(database, change),
     transact: (change) => inTransaction(database, () => {
       const state = tables.read();
       const result = change(state);

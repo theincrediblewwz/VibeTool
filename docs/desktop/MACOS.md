@@ -1,5 +1,9 @@
 # macOS 实施过程
 
+## 0.5.0 待同步
+
+请从 `codex/windows-v0.3.0` 取 0.5.0 对应提交。保留 0.4.3 的 Mac 入口与长详情分页。[新增功能、数据兼容性与复验](STUDIO.md) 里列出了验证步骤。打包后用 `node scripts/verify-desktop.mjs` 检查包内 CLI 的架构树与 Prompt 回填写入。
+
 ## B-007 双端对齐 · 0.4.3
 
 从 Windows 分支的 0.4.2 合入美术素材、交互稿、逐帧反馈、长列表分页和批量读取。两个安装包使用同一份前端、后端、CLI 及版本号。Mac 沿用原有应用标识、数据位置、原生窗口按钮和项目绑定。新包自带 `/Applications/VibeTool.app/Contents/Resources/vibetool`，可直接在目标仓库使用。

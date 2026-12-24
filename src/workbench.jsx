@@ -1,3 +1,4 @@
+import { QuickPanel } from './quick.jsx';
 import { CircleAlert, ClipboardList, FileText, Plus, Terminal } from 'lucide-react';
 import { cliConnection, date, kinds, outcomes, stages } from './data.js';
 import { BatchStatus, Button, Command, Empty, Row, Status, TextAction, TitleBar } from './ui.jsx';
@@ -78,7 +79,7 @@ function ArrowMark() {
   return <span aria-hidden="true">→</span>;
 }
 
-export function Workbench({ data, go, edit }) {
+export function Workbench({ data, go, edit, write }) {
   const batch = data.batches.find((item) => item.id === (data.project.currentBatchId ?? data.nextBatchId));
   const queue = data.batches.filter((item) => item.id !== batch?.id && ['queued', 'paused'].includes(item.status)).slice(0, 4);
   const pending = data.proposals.filter((item) => item.status === 'pending');
@@ -86,7 +87,7 @@ export function Workbench({ data, go, edit }) {
     <TitleBar title="工作台" action={() => edit({ mode: 'batch' })} actionLabel="新建批次" />
     <div className="dashboard">
       <div className="dashboard-main"><ActiveBatch batch={batch} go={go} edit={edit} /><Queue items={queue} go={go} /><Recent logs={data.logs} go={go} /></div>
-      <aside className="dashboard-rail"><AgentPanel project={data.project} go={go} edit={edit} /><ApprovalPanel proposals={pending} edit={edit} /></aside>
+      <aside className="dashboard-rail"><QuickPanel data={data} go={go} write={write}/><AgentPanel project={data.project} go={go} edit={edit} /><ApprovalPanel proposals={pending} edit={edit} /></aside>
     </div>
   </>;
 }

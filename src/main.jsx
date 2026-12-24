@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
 import { App } from './app.jsx';
 import './styles.css';
+import './studio.css';
 
 function WindowButtons() {
   const [maximized, setMaximized] = useState(false);

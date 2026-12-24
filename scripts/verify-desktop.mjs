@@ -20,10 +20,10 @@ const env = { ...process.env, VIBETOOL_HOME: home, VIBETOOL_URL: '', VIBETOOL_LE
 const child = spawn(executable, [], { cwd: home, env, stdio: 'inherit' });
 const exit = once(child, 'exit');
 
-function read(ids, status = 0) {
-  const args = ['get', ...ids, '--desktop', '--project', 'shiguang'];
-  const result = mac ? spawnSync(cli, args, { cwd: home, env, encoding: 'utf8', timeout: 15000 })
-    : spawnSync('cmd.exe', ['/d', '/c', 'vibetool.cmd', ...args], { cwd: base, env, encoding: 'utf8', timeout: 15000 });
+function command(params, status = 0, input) {
+  const args = [...params, '--desktop', '--project', 'shiguang'];
+  const result = mac ? spawnSync(cli, args, { cwd: home, env, input, encoding: 'utf8', timeout: 15000 })
+    : spawnSync('cmd.exe', ['/d', '/c', 'vibetool.cmd', ...args], { cwd: base, env, input, encoding: 'utf8', timeout: 15000 });
   assert.equal(result.status, status, result.stderr || String(result.error));
   return JSON.parse(result.stdout);
 }
@@ -36,12 +36,22 @@ try {
   assert.equal(app.version, version);
   const response = await fetch(app.origin);
   assert.ok(response.ok && (await response.text()).includes('<title>VibeTool</title>'));
-  const single = read(['B-012']);
-  const many = read(['B-012', 'preview-decision', 'B-012', 'missing'], 2);
+  const single = command(['get', 'B-012']);
+  const many = command(['get', 'B-012', 'preview-decision', 'B-012', 'missing'], 2);
   assert.deepEqual(many.entries[0], single);
   assert.equal(many.entries[1].id, 'preview-decision');
   assert.deepEqual(many.duplicates, ['B-012']);
   assert.equal(many.failed.length, 1);
+  const view = command(['studio', 'architecture']);
+  assert.equal(view.version, 0);
+  assert.ok(view.document.nodes.some(node => node.ref === 'preview-decision'));
+  const draft = { type:'map', id:'parity', title:'Desktop parity', pending:true, nodes:[{id:'root', title:'Preview'}] };
+  const save = (document, version) => command(['write', '--json', '-'], 0,
+    JSON.stringify({ action:'studio-save', version, document }));
+  save(draft, 0);
+  assert.ok(command(['context','--format','json']).studio.requests.some(r => r.id === 'parity'));
+  save({ ...draft, pending:false, text:'Verify preview' }, 1);
+  assert.ok(command(['diff','parity']).changes.some(c => c.after === 'Verify preview'));
   console.log('Desktop, local server and bundled CLI verified:', process.platform, version);
 } finally {
   if (child.exitCode === null) child.kill();

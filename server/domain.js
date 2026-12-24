@@ -1,3 +1,4 @@
+import { withStudio, readStudio, saveStudio } from './studio.js';
 import { tagList, tagCatalog, saveReview } from './art.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { isAbsolute, normalize } from 'node:path';
@@ -494,7 +495,7 @@ function executeWrite(store, state, request, actor, project) {
     case 'create-batch': return writeBatch(state, project, request);
     case 'update-batch': return writeBatch(state, project, request, getBatch(state, project, request.id));
     case 'archive-batch': return archiveBatch(state, project, request);
-    case 'start': return startBatch(state, project, request);
+    case 'start': return withStudio(startBatch(state, project, request), store);
     case 'progress':
     case 'finish': return writeLog(state, project, request, actor);
     case 'save-review': {
@@ -513,18 +514,26 @@ function executeWrite(store, state, request, actor, project) {
 }
 
 const uiOnly = new Set(['create-project', 'update-project', 'review', ...projectTrashActions]);
-const readActions = new Set(['tags', 'context', 'search', 'get', 'get-many', 'project']);
+const readActions = new Set(['studio', 'studio-history', 'studio-diff', 'studio-path', 'tags', 'context', 'search', 'get', 'get-many', 'project']);
 
 export function dispatch(store, input, actor) {
   const request = object(input);
   const action = string(request.action, '操作', { required: true, max: 48 });
   requireValue(actor === 'user' || !uiOnly.has(action), '这个操作需要在 VibeTool 网页中完成。', 403);
+  if (action === 'studio-save') {
+    requireValue(store.studioWrite && store.studio, '当前项目不支持保存视图。', 409);
+    return store.studioWrite(() => {
+      const state = store.read();
+      return saveStudio(store, state, projectFor(state, request).id, request, actor);
+    });
+  }
   if (readActions.has(action)) {
     const state = store.read();
     const project = projectFor(state, request);
+    if (action.startsWith('studio')) return readStudio(store, state, project.id, request);
     if (action === 'tags') return { groups: tagCatalog(activeRecords(state, project)) };
     if (action === 'project') return { project };
-    if (action === 'context') return taskContext(state, project, request.batchId ? getBatch(state, project, request.batchId) : undefined);
+    if (action === 'context') return withStudio(taskContext(state, project, request.batchId ? getBatch(state, project, request.batchId) : undefined), store);
     if (action === 'search') return { results: request.filePath === true
       ? searchByFile(state, project, request) : search(state, project, request.query) };
     if (action === 'get-many') return getMany(state, project, request);

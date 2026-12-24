@@ -1,3 +1,4 @@
+import { ViewTabs, BranchLink } from './view-tabs.jsx';
 import { pageOf } from './paging.js';
 import { useState } from 'react';
 import { CheckSquare, ClipboardList, FileText, Layers3, Pencil, Play, Search, Target } from 'lucide-react';
@@ -38,6 +39,7 @@ function BatchDetail({ batch, data, go, edit, write, openEntry, openFile }) {
       <div className="detail-meta"><BatchStatus batch={batch} /><code>{batch.id}</code>{batch.phase && <span>{batch.phase}</span>}</div>
       <h2>{batch.title}</h2>
     </div><Button icon={Pencil} onClick={() => edit({ mode: 'batch', item: batch })}>编辑</Button></header>
+    <BranchLink page="batches" data={data} go={go} item={batch}/>
     {batch.pending.length > 0 && <div className="attention">这批有待确认的变更。
       <DetailPages items={batch.pending} label="待确认提案">{rows => rows.map(id =>
         <TextAction key={id} arrow onClick={() => edit({ mode: 'review', id })}>{data.proposals.find(p => p.id === id)?.title || '查看提案'}</TextAction>)}
@@ -90,7 +92,7 @@ export function Batches({ data, route, go, edit, write, openEntry, openFile }) {
   const { rows, pager } = pageOf(ordered, selected);
   const grouped = groupBatches(rows);
   return <>
-    <TitleBar title="任务路线" actionLabel="新建批次" action={() => edit({ mode: 'batch' })} />
+    <TitleBar title="任务路线" actionLabel="新建批次" action={() => edit({ mode: 'batch' })}><ViewTabs page="batches" go={go}/></TitleBar>
     {selected ? <div className="split-layout">
       <aside className="panel side-list history-tree task-tree">
         <Pager {...pager} label="任务路线分页" change={next => go('batches', ordered[next * pager.size].id)} />

@@ -1,3 +1,5 @@
+import { ViewTabs, BranchLink } from './view-tabs.jsx';
+import { artwork, mainTypes, dimensions } from '../server/artwork.js';
 import { pageOf } from './paging.js';
 import { Review } from './review.jsx';
 import { useRef, useState } from 'react';
@@ -120,6 +122,7 @@ function Details({ record, resource, data, reload, openEntry, edit, go, art }) {
     <header className="record-header"><div><div className="detail-meta"><Status>{record.category || kinds[record.kind]}</Status></div>
       <h2>{record.title}</h2>
     </div><Button icon={Pencil} onClick={() => edit({ mode: 'entry', item: record, kind: record.kind, art })}>{resource ? '编辑' : '提出变更'}</Button></header>
+    <BranchLink page={art?'art':resource?'resources':'architecture'} data={data} go={go} item={record}/>
     {record.clipId && <Button onClick={() => go('capture', record.id)}>播放录屏与查看批注</Button>}
     {resource && !record.clipId && <ResourcePreview art={art} key={record.id} record={record} data={data} reload={reload} />}
     {record.motivation && <LabeledText label="动机与取舍"><DetailText label="动机">{record.motivation}</DetailText></LabeledText>}
@@ -173,7 +176,7 @@ export function Library({ data, reload, route, go, edit, openEntry, resource = f
   }
 
   return <>
-    <TitleBar title={resource ? '资源库' : '架构与决策'} action={create} actionLabel={resource ? '添加资源' : '提出变更'} />
+    <TitleBar title={resource ? '资源库' : '架构与决策'} action={create} actionLabel={resource ? '添加资源' : '提出变更'}><ViewTabs page={page} go={go}/></TitleBar>
     <div className="split-layout library-layout">
       <aside className="panel side-list">
         <div className="library-controls">
@@ -210,26 +213,7 @@ export function Library({ data, reload, route, go, edit, openEntry, resource = f
 }
 
 const initialFilters = { query: '', group: '', tag: '', stage: '', versions: '', offset: 0 };
-const mainTypes = ['枪械', '角色', '场景', '天空', '水体', '界面'];
-const dimensions = ['项目自定义', '稿件', '素材', '风格', '视角', '交付', '平台', '进度'];
 const groupLabel = name => ({ 角色: '人物', 场景: '风景' })[name] ?? name;
-
-function artwork(record, groups, artGroups) {
-  if (record.clipId) return null;
-  const tags = record.tags ?? [];
-  const category = record.category ?? '';
-  const matches = group => groups[group]?.some(t => tags.includes(t) || category === t || (t.length > 1 && category.includes(t)));
-  const types = artGroups.filter(matches);
-  const latest = record.reviews?.at(-1);
-  const image = imageSource(record, source(record));
-  const interactive = ['text/html', 'application/vnd.vibetool.prototype+json'].includes(record.file?.mime);
-  if (!image && !interactive && !latest && !types.length && !matches('稿件') &&
-      !/视觉|美术|插画|UI|交互|原型|绘画|模型|图像/.test(category)) return null;
-  const cover = latest ? '/api/media/' + record.projectId + '/' + record.id + '/' + latest.id + '/composite'
-    : image && record.file ? source(record) : null;
-  return { record, tags, types: types.length ? types : ['其他'], cover, interactive,
-    stage: tags.findLast(t => groups.进度?.includes(t)) ?? '未标记', count: record.reviews?.length ?? 0 };
-}
 
 export function Gallery(props) {
   const { data, route, edit, go, write } = props;
@@ -297,7 +281,7 @@ export function Gallery(props) {
         </select>
         <TextAction onClick={() => setFilters(initialFilters)}>重置</TextAction>
     </div>
-    <div className="art-results"><span>{filtered.length} 项 · 最近更新优先</span>
+    <div className="art-results"><ViewTabs page="art" go={go}/><span>{filtered.length} 项 · 最近更新优先</span>
       <Pager total={filtered.length} size={size} index={index} change={offset => update({ offset })} /></div>
     <div className="art-grid">
       {filtered.slice(index * size, (index + 1) * size).map(({ record, tags, stage, count, cover, interactive }) =>

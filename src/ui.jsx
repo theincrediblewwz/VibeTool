@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { pageOf, textPages } from './paging.js';
 import { ArrowRight, Check, ChevronRight, Copy, FolderOpen, Plus, X } from 'lucide-react';
 import { batchStatus, writeClipboard } from './data.js';
@@ -11,11 +12,15 @@ export function TextAction({ children, arrow = false, icon: Icon, ...props }) {
   return <button className="text-action" type="button" {...props}>{Icon && <Icon size={18} />}{children}{arrow && <ArrowRight size={18} />}</button>;
 }
 
+export const Toolbar = createContext(null);
+
 export function TitleBar({ title, description, action, actionLabel, actionIcon = Plus, children }) {
-  return <header className="title-bar"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>
+  const mount = useContext(Toolbar);
+  const bar = <div className="title-bar"><h1 title={description}>{title}</h1>
     {children}
     {action && <Button tone="primary" icon={actionIcon} onClick={action}>{actionLabel}</Button>}
-  </header>;
+  </div>;
+  return mount ? createPortal(bar, mount) : bar;
 }
 
 export function Status({ tone = 'neutral', children }) {

@@ -357,6 +357,12 @@ function Brief({ data, close, openEntry }) {
       {rules.length ? <ul>{rules.map((item) => <li key={item.title}><strong>{item.title}</strong><p className="paragraph">{item.body}</p></li>)}</ul> :
         <p className="muted">此处暂无规则。</p>}
     </LabeledText>)}
+    {context.studio?.position && <LabeledText label="当前批次位置"><p>{context.studio.position.path.join(' / ')}</p></LabeledText>}
+    {context.studio?.requests.map(r=><LabeledText key={r.id} label={'待生成 Prompt · '+r.title}><Command command={'vibetool studio '+r.id}/></LabeledText>)}
+    {context.studio?.changes.map(r=><LabeledText key={r.id+r.version} label={r.title+' · '+r.summary}><Command command={'vibetool diff '+r.id+' '+r.version}/></LabeledText>)}
+    {!!context.quickRequirements?.length && <LabeledText label="本次快捷要求">
+      <ol>{context.quickRequirements.map((item,i)=><li key={i}>{item}</li>)}</ol>
+    </LabeledText>}
     <Command command={data.project.demo ? `vibetool start -p ${data.project.id} ${cliConnection()}` : 'vibetool start'} />
   </div>;
 }

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dispatch, readHistory, saveRecording, snapshot } from './domain.js';
+import { studioIndex } from './studio.js';
 import { openStore } from './store.js';
 import { RequestError, requireValue } from './validation.js';
 import { openWorkspace } from './workspace.js';
@@ -111,10 +112,13 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/workspace') {
       const project = url.searchParams.get('project');
       const compact = url.searchParams.get('view') === 'compact';
-      return workspace.withStore({ project }, (store) => sendJson(res, {
-        ...snapshot(store.read(), project, { compact }), storageUnavailable: Boolean(store.storageUnavailable),
-        canExport: Boolean(store.exportTo),
-      }), { view: true });
+      return workspace.withStore({ project }, (store) => {
+        const data = snapshot(store.read(), project, { compact });
+        return sendJson(res, {
+          ...data, studio: data.project && studioIndex(store, data.project.id),
+          storageUnavailable: Boolean(store.storageUnavailable), canExport: Boolean(store.exportTo),
+        });
+      }, { view: true });
     }
     if (req.method === 'GET' && url.pathname === '/api/history') {
       const params = url.searchParams;
@@ -144,6 +148,17 @@ const server = createServer(async (req, res) => {
       const source = req.headers['sec-fetch-site'];
       requireValue(hasSession(req) && (!source || source === 'same-origin'), '请从工作台导出项目。', 403);
       return workspace.withStore({ project: exportMatch[1] }, (store) => serveExport(store, res));
+    }
+    const image = /^\/api\/studio-image\/([\w-]+)\/([a-f0-9]{64})$/.exec(url.pathname);
+    if (req.method === 'GET' && image) {
+      const project = image[1];
+      return workspace.withStore({ project }, store => {
+        const file = store.studio?.image(project,image[2]);
+        requireValue(file && store.read().projects.some(p => p.id === project && !p.deletedAt), '图片不存在。', 404);
+        res.writeHead(200, { 'Content-Type':file.mime, 'Content-Length':file.bytes.length,
+          'Content-Security-Policy':"default-src 'none'; sandbox", 'Cache-Control':'private, no-cache' });
+        res.end(file.bytes);
+      });
     }
     const media = /^\/api\/media\/([\w-]+)\/([\w-]+)(?:\/([\w-]+)\/(base|composite|strokes))?$/.exec(url.pathname);
     if (req.method === 'GET' && media) {

@@ -2,6 +2,10 @@
 
 本地项目工作台。把任务批次、设计决策、资源和实际验证记录关联起来，供后续的人和代码助手查找。
 
+## Prompt 与项目结构
+
+在「AI 接入」下方创建文本或架构 Prompt。任务路线、架构与决策、资源库、美术资源可切换列表、思维导图和图文表格。工作台可勾选并排序快捷要求，工作记录提供逐版变更。Agent 用 `vibetool studio` 查看文档与请求、`vibetool changes` 查看历史、`vibetool diff 编号` 读取差异。[操作、写回示例与 macOS 同步](docs/desktop/STUDIO.md)
+
 ## 录屏与反馈
 
 macOS 和 Windows 桌面版都可以选择窗口或屏幕录制，逐帧检查和批注。绑定一个空闲的 Codex 对话后，可在草稿里使用输入法或听写，核对后发送。[操作说明、接口和限制](docs/desktop/FEEDBACK.md)

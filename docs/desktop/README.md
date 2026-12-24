@@ -5,6 +5,10 @@ VibeTool 0.2.0 增加桌面入口。macOS 与 Windows 从同一份源码构建�
 - [macOS 实施过程与验收](MACOS.md)
 - [Windows 构建与接手](WINDOWS.md)
 
+## 0.5.0 开发版
+
+[Prompt、项目白板、图文表格与 AI 协作](STUDIO.md) 基于 0.4.3 的双端代码。尚未合入主分支时，Mac 端请取 `codex/windows-v0.3.0` 的对应提交复验。Windows 本地验收不会触发主分支的发布。
+
 ## 双端构建与复验
 
 0.4.3 整合了 `codex/windows-v0.3.0` 上截至 `fff81c6` 的六次改动。跨设备继续开发时取最新 `main`，或取同一个发布标签。功能、数据库、CLI 和版本号由两端共用。Windows 保留托盘和自绘窗口按钮，Mac 保留 Dock 和原生窗口按钮。快捷键见[使用说明](../../README.md)。

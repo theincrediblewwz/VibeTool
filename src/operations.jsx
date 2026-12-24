@@ -193,7 +193,9 @@ export function Records({ data, route, go, edit, openFile }) {
   }
   const pick = (id) => go('records', id);
   return <>
-    <TitleBar title="工作记录" actionLabel="添加反馈" action={() => edit({ mode: 'entry', kind: 'feedback' })} />
+    <TitleBar title="工作记录" actionLabel="添加反馈" action={() => edit({ mode: 'entry', kind: 'feedback' })}>
+      <Button icon={Clock} onClick={() => go('records','@changes')}>变更记录</Button>
+    </TitleBar>
     <div className="split-layout history-layout">
       <aside className="panel side-list history-panel">
         <div className="tabs record-tabs">
@@ -252,6 +254,9 @@ export function Connection({ data, edit }) {
         <LabeledText label="查看当前任务和开发规则"><Command command="vibetool context" /></LabeledText>
         <LabeledText label="按关键词或文件路径搜索整个项目"><Command command={'vibetool search "src/preview/resolve.ts"'} /></LabeledText>
         <LabeledText label="按编号读取详情，多个编号用空格分隔（最多 200 条）"><Command command="vibetool get 编号1 编号2" /></LabeledText>
+        <LabeledText label="查看 Prompt、白板、表格与生成请求"><Command command="vibetool studio" /></LabeledText>
+        <LabeledText label="查看人工及 AI 变更"><Command command="vibetool changes" /></LabeledText>
+        <LabeledText label="读取架构树，按原编号整理上下级"><Command command="vibetool studio architecture" /></LabeledText>
         {data.canExport && <a className="text-action" href={`/api/export/${project.id}`} download="project.sqlite">导出项目数据库</a>}
       </article>
       <article className="panel record-detail connection-write">

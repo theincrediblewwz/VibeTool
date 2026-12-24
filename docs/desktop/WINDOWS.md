@@ -24,6 +24,10 @@ vibetool context
 
 别名只在当前 PowerShell 会话生效。也可用脚本的绝对路径直接执行。`link` 会在目标仓库写入 `.vibetool.json`，并给 `AGENTS.md` 加上开工说明。用 `vibetool write --json .\result.json` 写回时，将 JSON 保存为 UTF-8 无 BOM。
 
+## Prompt 与项目结构
+
+0.5.0 新增架构 Prompt、四个项目视图的思维导图与图文表格、工作台快捷要求和工作记录中的变更记录。请同时更新桌面程序和命令行。[操作与 AI 接入说明](STUDIO.md)
+
 ## 批量读取
 
 0.4.2 起可用 `vibetool get 编号1 编号2` 一次读取多条完整记录。长列表可用 `vibetool get --json ids.json`。已有仓库可沿用原有项目绑定。请同时更新正在运行的桌面后台和命令行入口。旧版命令行可能只返回第一个编号，自动化脚本建议使用 `vibetool get-many` 并检查退出码。[示例与返回格式](BATCH-READ.md)
@@ -44,7 +48,7 @@ npm.cmd test
 npm.cmd run desktop:package -- --platform=win32 --arch=x64
 ```
 
-输出在 `release\0.4.3\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
+输出在 `release\0.5.0\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
 
 ## 实机复验
 
