@@ -4,6 +4,10 @@ window.addEventListener('DOMContentLoaded', () => {
   const box = document.querySelector('textarea');
   const button = document.querySelector('button');
   const status = document.querySelector('span');
+  if (process.platform === 'darwin') {
+    box.placeholder = '使用 macOS 听写或直接输入，发送前请核对文字。关闭小窗可暂存草稿。';
+    status.textContent = '按 Esc 隐藏 · ⌥⌘0 召回';
+  }
   const changed = () => ipcRenderer.send('draft-changed', !!box.value);
   box.addEventListener('input', changed);
   ipcRenderer.on('draft-focus', (_, next, reference) => {

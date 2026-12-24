@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+resources=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
+export ELECTRON_RUN_AS_NODE=1
+exec "$resources/../MacOS/VibeTool" "$resources/app/bin/vibetool.js" "$@"

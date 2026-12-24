@@ -1,11 +1,46 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { deliver } from '../desktop/codex.js';
+import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import { deliver, macCodexExecutable } from '../desktop/codex.js';
 import { openStore } from '../server/store.js';
 import { dispatch, saveRecording } from '../server/domain.js';
 
 const target = { id: 'selected', cwd: 'E:/local' };
+
+test('Mac 从应用包定位 Codex，兼容 ChatGPT 内置 CLI，不搜索当前仓库', () => {
+  for (const binary of [
+    join('/Applications', 'Codex.app/Contents/Resources/codex'),
+    join('/Applications', 'Development/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'),
+    '/opt/homebrew/bin/codex',
+  ]) assert.equal(macCodexExecutable(file => file === binary), binary);
+  assert.throws(() => macCodexExecutable(file => file === 'codex' || file === join(process.cwd(), 'codex')), /未找到 Codex/);
+});
+
+test('两端都提供录屏反馈，仅 Windows 显示自绘窗口按钮', async () => {
+  const preload = readFileSync('desktop/preload.cjs', 'utf8');
+  for (const platform of ['darwin', 'win32']) {
+    let api, style;
+    const calls = [];
+    const contextBridge = { exposeInMainWorld(name, exposed) { assert.equal(name, 'vibeToolDesktop'); api = exposed; } };
+    const ipcRenderer = { invoke: (...args) => calls.push(args) };
+    runInNewContext(preload, {
+      process: { platform }, require: () => ({ contextBridge, ipcRenderer }),
+      window: { addEventListener: (_, callback) => callback() },
+      document: { documentElement: { classList: { add: name => { style = name; } } } },
+    });
+    const mac = platform === 'darwin';
+    assert.equal(style, mac ? 'macos-window' : 'windows-window');
+    assert.equal(Boolean(api.windowAction), !mac);
+    assert.equal(api.feedback.mac, mac);
+    assert.equal(api.feedback.recordKey, mac ? '⌥⌘9' : 'Ctrl + Alt + F9');
+    assert.equal(api.feedback.voiceKey, mac ? '⌥⌘0' : 'Ctrl + Alt + F10');
+    await api.feedback.arm('window:1');
+    await api.feedback.draft('project', 'clip');
+    assert.deepEqual(calls, [['feedback:arm', 'window:1'], ['feedback:draft', 'project', 'clip']]);
+  }
+});
 
 function fakeCodex(calls, status = 'completed', id = target.id) {
   return async () => ({

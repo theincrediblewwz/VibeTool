@@ -42,11 +42,11 @@ vibetool get --json ids.json --project shiguang
 
 ids 必须为 1 至 200 个字符串组成的数组。数量在去重前校验。每个编号去掉首尾空白后须有 1 至 150 个字符。输入非法整批返回 HTTP 400。超过 200 项时先分组，服务端不会静默截断。项目不存在或已删除时整批失败。该操作不改变数据库结构，也不会生成写入回执。
 
-## macOS 同步与复验
+## macOS 复验
 
 共享代码在 `server/domain.js` 和 `bin/vibetool.js`。两端应同时更新命令行和本机服务。已有 `/api/agent` 路由会将该操作交给 dispatch。AI 任务单包含批量读取提示，连接页的示例在 `src/operations.jsx`。此功能无需引入 Windows 窗口逻辑，也无需重新绑定旧仓库。
 
-在包含这些更新的源码目录运行以下命令。Mac 上合入独立分支时，保留当地的打包版本号和应用路径。
+在与 Windows 同一版本的源码目录运行以下命令。
 
 ```sh
 node --test test/get-many.test.js test/cli-workflow.test.js

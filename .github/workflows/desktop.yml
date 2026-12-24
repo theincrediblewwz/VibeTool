@@ -1,0 +1,54 @@
+name: Desktop parity
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run desktop:package
+      - name: Sign and verify macOS bundle
+        if: runner.os == 'macOS'
+        run: |
+          app=release/VibeTool-darwin-arm64/VibeTool.app
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+      - run: node scripts/verify-desktop.mjs
+      - name: Archive macOS
+        if: runner.os == 'macOS'
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          ditto -c -k --keepParent --norsrc release/VibeTool-darwin-arm64 "release/VibeTool-$version-macOS-arm64.zip"
+      - name: Archive Windows
+        if: runner.os == 'Windows'
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          Compress-Archive -Path "release/$version/VibeTool-win32-x64" -DestinationPath "release/VibeTool-$version-Windows-x64.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: VibeTool-${{ runner.os }}
+          path: release/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

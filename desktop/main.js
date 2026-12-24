@@ -177,7 +177,7 @@ else {
   app.whenReady().then(async () => {
     const trusted = event => window && event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame && event.senderFrame.url.startsWith(origin + '/');
-    if (process.platform === 'win32') feedback = installFeedback(trusted, () => window, () => tray);
+    if (windowChrome) feedback = installFeedback(trusted, () => window, () => tray);
     ipcMain.on('vibetool:window', (event, action) => {
       if (!trusted(event) || process.platform !== 'win32') return;
       if (action === 'minimize') window.minimize();

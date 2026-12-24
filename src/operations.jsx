@@ -1,11 +1,10 @@
 import { pageOf } from './paging.js';
-import { Pager } from './ui.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, ClipboardList, Clock, Folder, GitPullRequest, Pencil, Search, Terminal } from 'lucide-react';
 import { LogDetail } from './batches.jsx';
 import { cliConnection, date, groupBatches, kinds, outcomes } from './data.js';
 import { HistoryFolder, HistoryPager, HistoryStatus, useHistory } from './history.jsx';
-import { Button, Command, Empty, LabeledText, Row, Status, TextAction, TitleBar } from './ui.jsx';
+import { Button, Command, DetailText, Empty, LabeledText, Pager, Row, Status, TextAction, TitleBar } from './ui.jsx';
 
 const decisionStatus = { pending: ['待确认', 'amber'], approved: ['已确认', 'green'], rejected: ['已退回', 'neutral'] };
 const diffLabels = {
@@ -219,7 +218,7 @@ export function Records({ data, route, go, edit, openFile }) {
             : <HistoryPager request={request} onPage={goToPage} />}
         </>}
       </aside>
-      {selected ? <article className="panel record-detail">
+      {selected ? <article key={selected.id} className="panel record-detail">
         <header className="record-header"><div><div className="detail-meta"><Status tone={selected.outcome === 'passed' ? 'green' : selected.outcome === 'failed' ? 'red' : 'neutral'}>
           {outcomes[selected.outcome] ?? (feedbackView ? '反馈' : '进展')}</Status></div>
           <h2>{selected.title}</h2></div>
@@ -227,7 +226,7 @@ export function Records({ data, route, go, edit, openFile }) {
             data.batches.some((batch) => batch.id === selected.batchId) && <TextAction arrow onClick={() => go('batches', selected.batchId)}>查看 {selected.batchId}</TextAction>}
         </header>
         {feedbackView ? <><div className="detail-meta"><time>{date(selected.createdAt, true)}</time><span>{selected.actor === 'ai' ? 'AI' : '手动记录'}</span></div>
-          <p className="paragraph feedback-body">{selected.body}</p></> : <LogDetail log={selected} openFile={openFile} showStatus={false} />}
+          <DetailText label="反馈正文" className="feedback-body">{selected.body}</DetailText></> : <LogDetail log={selected} openFile={openFile} showStatus={false} />}
       </article> : <div className="panel"><HistoryStatus request={{ loading: request.loading }}
         empty={route.id && !feedbackView && !request.error ? '找不到这条记录。' : '选择一条记录查看详情。'} /></div>}
     </div>

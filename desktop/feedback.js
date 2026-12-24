@@ -1,10 +1,19 @@
-import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Notification, screen } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Notification, screen, shell, systemPreferences } from 'electron';
 import { join } from 'node:path';
 import { listThreads, deliver, powershell } from './codex.js';
 
-const recordKey = 'Control+Alt+F9';
-const voiceKey = 'Control+Alt+F10';
-const sources = () => desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 0, height: 0 } });
+const mac = process.platform === 'darwin';
+const recordKey = mac ? 'Command+Option+9' : 'Control+Alt+F9';
+const voiceKey = mac ? 'Command+Option+0' : 'Control+Alt+F10';
+async function sources() {
+  // Ask only after the user clicks 获取窗口. A denied Mac can still enumerate
+  // some windows, which would otherwise look like a valid recording source.
+  const list = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 0, height: 0 } });
+  if (mac && ['denied', 'restricted'].includes(systemPreferences.getMediaAccessStatus('screen'))) {
+    throw new Error('请在系统设置的「屏幕与系统音频录制」中允许 VibeTool 录屏，然后退出并重新打开应用。');
+  }
+  return list;
+}
 
 export function installFeedback(trusted, main, tray) {
   let draft, chosen, target, sending = false, recording = false, dirty = false;
@@ -34,9 +43,11 @@ export function installFeedback(trusted, main, tray) {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     const [w, h] = draft.getSize();
     draft.setPosition(Math.round(area.x + (area.width - w) / 2), Math.round(area.y + (area.height - h) / 2));
+    if (mac) app.focus({ steal: true });
     draft.show();
     draft.focus();
     draft.webContents.send('draft-focus', target, reference);
+    if (mac) return;
     const rect = draft.getContentBounds();
     const point = screen.dipToScreenPoint({ x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) });
     powershell('Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(' +
@@ -65,8 +76,12 @@ export function installFeedback(trusted, main, tray) {
     } finally { sending = false; }
   });
   channel('list', async () => {
-    options = (await sources()).filter(s => s.id !== main().getMediaSourceId()).map(({ id, name }) => ({ id, name }));
+    const hidden = new Set([main().getMediaSourceId(), draft?.getMediaSourceId()]);
+    options = (await sources()).filter(s => !hidden.has(s.id)).map(({ id, name }) => ({ id, name }));
     return options;
+  });
+  channel('settings', () => {
+    if (mac) return shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
   });
   channel('threads', async query => {
     threads = await listThreads(String(query).slice(0, 120));
@@ -84,8 +99,10 @@ export function installFeedback(trusted, main, tray) {
   channel('draft', (project, id) => {
     if (project === undefined && id === undefined) return showDraft();
     if (![project, id].every(v => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(v))) throw new Error('无效的录屏编号。');
-    const hint = app.isPackaged ? '（本机命令行位于 ' + join(app.getAppPath(), '../../vibetool.cmd') + '）' : '';
-    showDraft('请查看 VibeTool 录屏及逐帧批注' + hint + '：vibetool video ' + id + ' video-' +
+    const bundled = join(app.getAppPath(), mac ? '../vibetool' : '../../vibetool.cmd');
+    const command = !app.isPackaged ? 'vibetool' : mac ? "'" + bundled.replaceAll("'", "'\\''") + "'" : 'vibetool';
+    const hint = app.isPackaged && !mac ? '（本机命令行位于 ' + bundled + '）' : '';
+    showDraft('请查看 VibeTool 录屏及逐帧批注' + hint + '：' + command + ' video ' + id + ' video-' +
       id.slice(0, 8) + '-' + Date.now() + ' --desktop --project ' + project);
   });
   channel('arm', id => {
@@ -96,19 +113,22 @@ export function installFeedback(trusted, main, tray) {
     return chosen ?? null;
   });
   channel('verify', async () => {
-    if (!chosen || !(await sources()).some(s => s.id === chosen.id && (s.name === chosen.name || s.id.startsWith('screen:'))))
+    const source = chosen;
+    if (!source || !(await sources()).some(s => s.id === source.id && (s.name === source.name || s.id.startsWith('screen:'))) || source !== chosen)
       throw new Error('录制源已变化，请重新选择。');
     return chosen.id;
   });
-  channel('notice', (active, text) => {
-    recording = active;
-    tray()?.setToolTip(active ? 'VibeTool · 正在录屏 Ctrl+Alt+F9 停止' : 'VibeTool');
+  channel('notice', (active, text, unsaved) => {
+    recording = active || unsaved;
+    if (mac) app.dock?.setBadge(active ? 'REC' : unsaved ? '!' : '');
+    tray()?.setToolTip(active ? 'VibeTool · 正在录屏 Ctrl+Alt+F9 停止' : unsaved ? 'VibeTool · 录屏待保存' : 'VibeTool');
     if (Notification.isSupported()) new Notification({ title: 'VibeTool', body: String(text).slice(0, 180), silent: true }).show();
   });
   const reset = () => {
     chosen = null;
     toggle(recordKey, false);
     recording = false;
+    if (mac) app.dock?.setBadge('');
     tray()?.setToolTip('VibeTool');
   };
   channel('target', () => target ?? null);

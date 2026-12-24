@@ -38,7 +38,8 @@ export async function preview(parent, origin, project, id) {
     return new Response(files.get(path), { headers: { 'Content-Type': type, 'Content-Security-Policy': policy,
       'X-Content-Type-Options': 'nosniff' } });
   });
-  const win = new BrowserWindow({ parent, width: 1180, height: 820, title: '交互稿 · Ctrl+Shift+S 截取画面',
+  const shortcut = process.platform === 'darwin' ? '⇧⌘S' : 'Ctrl+Shift+S';
+  const win = new BrowserWindow({ parent, width: 1180, height: 820, title: '交互稿 · ' + shortcut + ' 截取画面',
     webPreferences: { session: isolated, sandbox: true, contextIsolation: true, nodeIntegration: false } });
   win.on('page-title-updated', event => event.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

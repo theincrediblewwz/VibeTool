@@ -4,7 +4,7 @@ import {
   Video, Menu, NotebookText, Plug, Plus, Search, SlidersHorizontal, Terminal, Trash2,
 } from 'lucide-react';
 import { Capture } from './capture.jsx';
-import { useRecorder } from './recorder.js';
+import { desktop, useRecorder } from './recorder.js';
 import { Workbench } from './workbench.jsx';
 import { Batches } from './batches.jsx';
 import { Gallery, Library } from './library.jsx';
@@ -49,7 +49,7 @@ function Sidebar({ data, page, go, edit, mobile }) {
     </div>
     <nav aria-label="主导航">{nav(primary)}<hr />{nav(secondary)}</nav>
     {recorder.phase !== 'idle' ? <button className="rec-status" onClick={() => go('capture')}>
-      {recorder.phase === 'recording' ? '● 录制中 · Ctrl Alt F9' : recorder.phase === 'retry' ? '录屏待保存' : '录屏处理中…'}
+      {recorder.phase === 'recording' ? '● 录制中 · ' + desktop.recordKey : recorder.phase === 'retry' ? '录屏待保存' : '录屏处理中…'}
     </button> : <span className="sidebar-footer"><i />本地工作区</span>}
   </aside>;
 }
@@ -151,7 +151,7 @@ export function App() {
     setMobile(false);
   };
 
-  useEffect(() => { window.scrollTo(0, 0); }, [route.page, route.project, ['art','capture','batches','rules','architecture','resources'].includes(route.page) ? route.id : null]);
+  useEffect(() => { window.scrollTo(0, 0); }, [route.page, route.project, route.id]);
   const modalOpen = Boolean(editor);
   const hasProject = Boolean(data?.project);
   useEffect(() => {

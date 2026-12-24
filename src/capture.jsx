@@ -1,14 +1,14 @@
 import { pageOf } from './paging.js';
-import { Pager } from './ui.jsx';
 import { useEffect, useState } from 'react';
 import { Mic, Video, Square, Pencil } from 'lucide-react';
-import { Button, TitleBar, Row, Empty } from './ui.jsx';
+import { Button, TitleBar, Row, Empty, Pager, PageRows } from './ui.jsx';
 import { arm, desktop, discard, download, toggleRecording, useRecorder } from './recorder.js';
 import { Player } from './player.jsx';
 
 function Controls({ project, go, selectedClip }) {
   const { phase, source, message, saved, project: bound, started } = useRecorder();
   const [options, setOptions] = useState([]);
+  const [sourceError, setSourceError] = useState('');
   const [selected, select] = useState('');
   const [query, setQuery] = useState('');
   const [threads, setThreads] = useState([]);
@@ -30,14 +30,26 @@ function Controls({ project, go, selectedClip }) {
     setError('');
     try { await fn(); } catch (err) { setError(err.message); }
   }
+  async function listSources() {
+    select('');
+    setOptions([]);
+    setSourceError('');
+    try {
+      const found = await desktop.list();
+      if (!found.length) throw new Error('没有可录制的窗口，请打开目标窗口后重试。');
+      setOptions(found);
+    } catch (err) {
+      setSourceError(err.message.split('Error: ').at(-1));
+    }
+  }
   return <>
     <div className="feedback-options">
       <section className="panel">
-        <h3><Video size={20} />游戏录屏 <kbd>Ctrl + Alt + F9</kbd></h3>
+        <h3><Video size={20} />游戏录屏 <kbd>{desktop.recordKey}</kbd></h3>
         <small>{source ? bound.name + ' · ' + source.name : '选择窗口或屏幕 · 720p / 30 fps · 无声 · 最长 5 分钟'}</small>
         <div className="capture-line">
           {!source ? <>
-            <Button onClick={() => run(async () => { setOptions(await desktop.list()); select(''); })}>获取窗口</Button>
+            <Button onClick={listSources}>获取窗口</Button>
             <select aria-label="选择录制源" value={selected} onChange={e => select(e.target.value)}>
               <option value="">选择录制源</option>
               {options.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -51,10 +63,12 @@ function Controls({ project, go, selectedClip }) {
             <Button disabled={phase !== 'idle'} onClick={() => run(() => arm(null))}>关闭快捷键</Button>
           </>}
         </div>
+        {sourceError && <small role="alert">{sourceError} {desktop.mac &&
+          <button className="text-action" onClick={() => run(() => desktop.settings())}>打开录屏权限设置</button>}</small>}
         {message && <small>{message} {saved && <button className="text-action" onClick={() => go('capture', saved.id, saved.projectId)}>查看</button>}</small>}
       </section>
       <section className="panel">
-        <h3><Mic size={20} />语音草稿 <kbd>Ctrl + Alt + F10</kbd></h3>
+        <h3><Mic size={20} />语音草稿 <kbd>{desktop.voiceKey}</kbd></h3>
         {target ? <>
           <small title={target.cwd + ' · ' + target.id}>{target.title} · {target.id.slice(-8)}</small>
           <div className="capture-line">
@@ -62,7 +76,7 @@ function Controls({ project, go, selectedClip }) {
             {selectedClip && <Button onClick={() => run(() => desktop.draft(project.id, selectedClip.id))}>带录屏写草稿</Button>}
             <Button onClick={() => run(async () => setTarget(await desktop.voice(null)))}>解除绑定</Button>
           </div>
-          <small>小窗内按住右 Ctrl 说话。带录屏只插入读取命令，核对后再发送。</small>
+          <small>{desktop.mac ? '在小窗中使用 macOS 听写或键盘输入。' : '小窗内按住右 Ctrl 说话。'}带录屏只插入读取命令，核对后再发送。</small>
         </> : <>
           <small>选择空闲的 Codex 对话。通过本机接口提交，确认后才发送。</small>
           <div className="capture-line">
@@ -103,14 +117,16 @@ export function Capture({ data, route, go, reload, edit }) {
       <aside className="panel side-list">
         <div className="clip-heading">项目录屏 · {clips.length}</div>
         <Pager {...pager} label="录屏分页" change={next => go('capture', clips[next * pager.size].id)} />
-        {rows.map(c => <Row key={c.id} className={'side-row library-row ' + (c.id === selected?.id ? 'selected' : '')}
+        <PageRows index={pager.index} selectedId={selected?.id}>
+        {rows.map(c => <Row key={c.id} aria-current={c === selected} className={'side-row library-row ' + (c.id === selected?.id ? 'selected' : '')}
           onClick={() => go('capture', c.id)}>
           <span><strong>{c.title}</strong><small>{(c.byteLength / 1048576).toFixed(1)} MB · {c.reviews?.length ?? 0} 条批注</small></span>
         </Row>)}
+        </PageRows>
         {selected && <Button icon={Pencil} onClick={() => edit({ mode: 'entry', kind: 'resource', item: selected })}>编辑录屏资料</Button>}
       </aside>
       {selected ? <Player key={selected.id} record={selected} data={data} reload={reload} /> :
-        <div className="panel placeholder-detail"><Empty icon={Video}>在 Windows 桌面端录制画面后，可在这里逐帧播放、画图和写下修改意见。</Empty></div>}
+        <div className="panel placeholder-detail"><Empty icon={Video}>{desktop ? '选择窗口或屏幕后开始录制，保存后可逐帧播放、画图和写下修改意见。' : '在 Mac 或 Windows 桌面端录制后，可在这里逐帧播放、画图和写下修改意见。'}</Empty></div>}
     </div>
   </>;
 }

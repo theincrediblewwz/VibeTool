@@ -17,6 +17,8 @@ try {
   await Promise.all(['dist', 'server', 'bin'].map((directory) =>
     cp(join(root, directory), join(staging, directory), { recursive: true })));
   await cp(join(root, 'node_modules/mediabunny/LICENSE'), join(staging, 'Mediabunny-LICENSE.txt'));
+  await Promise.all(['@fontsource-variable/inter', 'react', 'react-dom', 'scheduler', 'lucide-react'].map(name =>
+    cp(join(root, 'node_modules', name, 'LICENSE'), join(staging, 'licenses', name.split('/').at(-1) + '.txt'))));
   await mkdir(join(staging, 'desktop'));
   const desktopFiles = ['main.js', 'preload.cjs', 'preview.js', 'icon.png', 'feedback.js', 'codex.js', 'draft.cjs', 'draft.html'];
   if (values.platform === 'win32') desktopFiles.push('icon.ico');
@@ -48,6 +50,9 @@ try {
   if (values.platform === 'win32') {
     await Promise.all(outputs.map((path) =>
       cp(join(root, 'desktop', 'vibetool.cmd'), join(path, 'vibetool.cmd'))));
+  } else if (values.platform === 'darwin') {
+    await Promise.all(outputs.map(path =>
+      cp(join(root, 'desktop', 'vibetool'), join(path, 'VibeTool.app/Contents/Resources/vibetool'))));
   }
   outputs.forEach((path) => console.log(path));
 } finally { await rm(staging, { recursive: true, force: true }); }

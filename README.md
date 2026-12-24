@@ -4,11 +4,18 @@
 
 ## 录屏与反馈
 
-Windows 版可在「录屏与反馈」选择窗口或屏幕，用 Ctrl+Alt+F9 录制、逐帧检查和批注。绑定一个空闲的 Codex 对话后，用 Ctrl+Alt+F10 召回语音草稿，核对后发送。[操作说明、接口和限制](docs/desktop/FEEDBACK.md)
+macOS 和 Windows 桌面版都可以选择窗口或屏幕录制，逐帧检查和批注。绑定一个空闲的 Codex 对话后，可在草稿里使用输入法或听写，核对后发送。[操作说明、接口和限制](docs/desktop/FEEDBACK.md)
+
+| 操作 | macOS | Windows |
+| --- | --- | --- |
+| 全局搜索 | ⌘K | Ctrl+K |
+| 开始或停止录屏 | ⌥⌘9 | Ctrl+Alt+F9 |
+| 召回草稿 | ⌥⌘0 | Ctrl+Alt+F10 |
+| 交互稿截图批注 | ⇧⌘S | Ctrl+Shift+S |
 
 ## 美术素材与改稿
 
-在「美术资源」按主题、进度和版本浏览缩略图，可上传下一版图片并双栏对照。在「资源库」按分类、标签和关键词查找，添加图片或 HTML 交互稿。用「查看与批注」直接画在图片上。桌面端打开交互稿后，选好状态按 Ctrl+Shift+S 截图。保存新版本后可继续编辑，也可让 AI 从本机读取。[使用说明与 macOS 移植要点](docs/desktop/ART-REVIEW.md)
+在「美术资源」按主题、进度和版本浏览缩略图，可上传下一版图片并双栏对照。在「资源库」按分类、标签和关键词查找，添加图片或 HTML 交互稿。用「查看与批注」直接画在图片上。桌面端打开交互稿后，选好状态按 ⇧⌘S（Windows 用 Ctrl+Shift+S）截图。保存新版本后可继续编辑，也可让 AI 从本机读取。[使用说明与复验步骤](docs/desktop/ART-REVIEW.md)
 
 ## 浏览器使用
 
@@ -25,7 +32,7 @@ npm run dev
 
 macOS 可以打开已安装的 VibeTool。Windows 解压完整应用包后打开 `VibeTool.exe`。也可以从源码运行 `npm run desktop`，或用 `npm run desktop:package` 生成当前平台的应用。桌面窗口与浏览器复用同一界面和本机服务。关闭窗口后 AI 命令行仍可接续任务。在应用菜单或托盘选择「退出 VibeTool」可以关闭后台。
 
-平台构建、存储、实测过程和 Windows 接手步骤见 [桌面版交接](docs/desktop/README.md)。
+[下载同一版本的桌面包](https://github.com/theincrediblewwz/VibeTool/releases/latest)。平台构建、存储、实测过程和双端校验见 [桌面版交接](docs/desktop/README.md)。
 
 ## 项目数据
 
@@ -43,13 +50,11 @@ macOS 可以打开已安装的 VibeTool。Windows 解压完整应用包后打开
 
 Windows 应用包在 `VibeTool.exe` 旁提供 `vibetool.cmd`。使用这个入口可直接接入桌面后台。操作示例见 [Windows 使用说明](docs/desktop/WINDOWS.md)。
 
-在 macOS 已打开 `/Applications/VibeTool.app` 时，也可直接使用应用内的命令行入口。在 zsh 或 bash 中执行这段函数定义后，本次终端会话就能运行下表的命令：
+macOS 将应用放入「应用程序」并启动后，在 zsh 或 bash 会话里可以直接使用应用内置的命令行。
 
 ```sh
-vibetool() {
-  ELECTRON_RUN_AS_NODE=1 /Applications/VibeTool.app/Contents/MacOS/VibeTool \
-    /Applications/VibeTool.app/Contents/Resources/app/bin/vibetool.js "$@"
-}
+alias vibetool='/Applications/VibeTool.app/Contents/Resources/vibetool'
+vibetool help
 ```
 
 | 操作 | 命令 |

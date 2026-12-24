@@ -8,8 +8,11 @@ if (windowClass) {
 }
 
 contextBridge.exposeInMainWorld('vibeToolDesktop', {
-  feedback: process.platform === 'win32' ? {
-    ...Object.fromEntries(['list','threads','voice','draft','arm','verify','notice','target'].map(name =>
+  feedback: windowClass ? {
+    mac: process.platform === 'darwin',
+    recordKey: process.platform === 'darwin' ? '⌥⌘9' : 'Ctrl + Alt + F9',
+    voiceKey: process.platform === 'darwin' ? '⌥⌘0' : 'Ctrl + Alt + F10',
+    ...Object.fromEntries(['list','threads','voice','draft','arm','verify','notice','target','settings'].map(name =>
       [name, (...args) => ipcRenderer.invoke('feedback:' + name, ...args)])),
     onToggle: callback => { ipcRenderer.on('record-toggle', () => callback()); },
   } : null,

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { pageOf, textPages } from './paging.js';
 import { ArrowRight, Check, ChevronRight, Copy, FolderOpen, Plus, X } from 'lucide-react';
 import { batchStatus, writeClipboard } from './data.js';
 
@@ -92,7 +93,23 @@ export function PageRows({ children, index, selectedId }) {
   return <div ref={list} className="paged-rows" key={index}>{children}</div>;
 }
 
-export function Pager({ total, size, index, change, label = "翻页" }) {
+export function DetailPages({ items, label, size = 10, children, text = false }) {
+  const [index, setIndex] = useState(0);
+  const { rows, pager } = pageOf(items, null, size, index);
+  return <>
+    <Pager {...pager} label={label + '分页'} change={setIndex} showCount={!text} />
+    {children(rows, pager.index * size)}
+  </>;
+}
+
+export function DetailText({ children, label, className = '' }) {
+  const pages = useMemo(() => textPages(children), [children]);
+  return <DetailPages items={pages} size={1} label={label} text>
+    {([body]) => <p className={'paragraph ' + className}>{body}</p>}
+  </DetailPages>;
+}
+
+export function Pager({ total, size, index, change, label = "翻页", showCount = true }) {
   const pages = Math.ceil(total / size);
   if (pages < 2) return null;
   return <nav aria-label={label} className="history-pager">
@@ -101,6 +118,6 @@ export function Pager({ total, size, index, change, label = "翻页" }) {
       {Array.from({ length: pages }, (_, i) => <option key={i} value={i}>{i + 1} / {pages}</option>)}
     </select>
     <Button disabled={index + 1 >= pages} onClick={() => change(index + 1)}>下一页</Button>
-    <small aria-live="polite">第 {index * size + 1}–{Math.min(total, (index + 1) * size)} 条，共 {total} 条</small>
+    {showCount && <small aria-live="polite">第 {index * size + 1}–{Math.min(total, (index + 1) * size)} 条，共 {total} 条</small>}
   </nav>;
 }

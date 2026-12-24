@@ -2,15 +2,40 @@ import { execFile, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
+import { accessSync, constants, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
 
 const execute = promisify(execFile);
 export const powershell = script => execute(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
   ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 8000 });
 
-async function connect() {
+// A Finder launch doesn't inherit the user's shell PATH. Only look in installed
+// bundles and conventional CLI locations, never in the selected project.
+export function macCodexExecutable(available = file => {
+  try { accessSync(file, constants.X_OK); return true; } catch { return false; }
+}) {
+  const roots = ['/Applications', join(homedir(), 'Applications')];
+  const candidates = roots.flatMap(root => [root, join(root, 'Development')].flatMap(directory => [
+    join(directory, 'Codex.app/Contents/Resources/codex'),
+    join(directory, 'ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'),
+  ]));
+  candidates.push('/opt/homebrew/bin/codex', '/usr/local/bin/codex', join(homedir(), '.local/bin/codex'));
+  const binary = candidates.find(available);
+  if (!binary) throw new Error('未找到 Codex，请检查应用程序中的 Codex 或 ChatGPT，或安装 Codex CLI。');
+  return binary;
+}
+
+async function windowsCodexExecutable() {
   const { stdout } = await powershell('(Get-AppxPackage OpenAI.Codex | Select-Object -First 1).InstallLocation');
   if (!stdout.trim()) throw new Error('找不到 Windows 版 Codex。');
-  const child = spawn(join(stdout.trim(), 'app/resources/codex.exe'), ['app-server', '--stdio'],
+  return join(stdout.trim(), 'app/resources/codex.exe');
+}
+
+async function connect() {
+  const executable = process.platform === 'darwin' ? macCodexExecutable() : await windowsCodexExecutable();
+  const child = spawn(executable, ['app-server', '--stdio'],
     { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
   let next = 0;
   const pending = new Map();
@@ -55,7 +80,7 @@ async function connect() {
     else waiter.resolve(msg.result);
   });
   try {
-    await rpc('initialize', { clientInfo: { name: 'vibetool', title: 'VibeTool', version: '0.4.2' } });
+    await rpc('initialize', { clientInfo: { name: 'vibetool', title: 'VibeTool', version } });
     write({ method: 'initialized', params: {} });
     return { rpc, stop, track: id => { active = id; } };
   } catch (err) { stop(); throw err; }

@@ -1,5 +1,7 @@
 # Windows 桌面版
 
+从 0.4.3 起，Mac 和 Windows 使用主分支的同一提交。需要新版本时请在 [Releases](https://github.com/theincrediblewwz/VibeTool/releases/latest) 选对应系统的包。应用包不含用户项目库。
+
 ## 列表分页
 
 0.4.1 起，架构与决策、任务路线、规则、提案、工作记录、历史批次分组、反馈和帧批注每页最多 30 条。资源和录屏每页 10 条，美术资源每页 12 张，改稿版本每页 6 条。超过一页后可用上一页、下一页和页码选择器。搜索与分类先筛选再分页。执行历史继续使用服务端分页，其余列表在界面按页显示，项目存储格式不变。
@@ -42,7 +44,7 @@ npm.cmd test
 npm.cmd run desktop:package -- --platform=win32 --arch=x64
 ```
 
-输出在 `release\0.4.2\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
+输出在 `release\0.4.3\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
 
 ## 实机复验
 

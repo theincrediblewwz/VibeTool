@@ -22,7 +22,7 @@ function complete(message, saved) {
   job = null;
   patch({ phase: pending ? 'retry' : 'idle', message, saved });
   if (!pending) window.removeEventListener('beforeunload', warn);
-  desktop.notice(!!pending, message);
+  desktop.notice(false, message, !!pending);
 }
 
 async function upload() {
@@ -107,7 +107,7 @@ export async function toggleRecording() {
     window.addEventListener('beforeunload', warn);
     current.timer = setTimeout(stop, 300000);
     patch({ phase: 'recording', started: Date.now() });
-    desktop.notice(true, '正在录制 ' + state.source.name + ' · Ctrl+Alt+F9 停止');
+    desktop.notice(true, '正在录制 ' + state.source.name + ' · ' + desktop.recordKey + ' 停止');
   } catch (error) {
     stream?.getTracks().forEach(t => t.stop());
     complete('无法开始录屏。' + error.message);

@@ -5,6 +5,16 @@ VibeTool 0.2.0 增加桌面入口。macOS 与 Windows 从同一份源码构建�
 - [macOS 实施过程与验收](MACOS.md)
 - [Windows 构建与接手](WINDOWS.md)
 
+## 双端构建与复验
+
+0.4.3 整合了 `codex/windows-v0.3.0` 上截至 `fff81c6` 的六次改动。跨设备继续开发时取最新 `main`，或取同一个发布标签。功能、数据库、CLI 和版本号由两端共用。Windows 保留托盘和自绘窗口按钮，Mac 保留 Dock 和原生窗口按钮。快捷键见[使用说明](../../README.md)。
+
+[Desktop parity](../../.github/workflows/desktop.yml) 在主分支推送、拉取请求和手动触发时分别构建 macOS arm64 和 Windows x64。两端分别运行自动测试，再用 `node scripts/verify-desktop.mjs` 启动打包后的程序，在临时目录用包内 CLI 验证版本、单读、批量读取和部分失败。构建产物由对应任务保存。屏幕录制授权、真实快捷键、听写和高分屏交互仍需本机验收。
+
+- [美术资源与交互稿](ART-REVIEW.md)
+- [录屏与反馈](FEEDBACK.md)
+- [批量读取](BATCH-READ.md)
+
 ## 架构与源文件
 
 | 职责 | 入口 |
@@ -13,6 +23,7 @@ VibeTool 0.2.0 增加桌面入口。macOS 与 Windows 从同一份源码构建�
 | 本地 HTTP、任务及审批逻辑 | `server/index.js`、`server/domain.js` |
 | 项目登记、独立数据库、旧库迁移与附件 | `server/workspace.js`、`server/store.js` |
 | 命令行绑定和发现桌面后台 | `bin/vibetool.js`、`server/local-paths.js` |
+| 交互稿、录屏、反馈草稿与对话 | `desktop/preview.js`、`desktop/feedback.js`、`desktop/codex.js`、`src/recorder.js`、`src/player.jsx` |
 | 系统窗口、目录选择和后台生命周期 | `desktop/main.js`、`desktop/preload.cjs` |
 | macOS 与 Windows 打包入口、图标 | `desktop/package.js`、`desktop/icon.*` |
 

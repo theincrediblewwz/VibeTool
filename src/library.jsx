@@ -1,10 +1,9 @@
 import { pageOf } from './paging.js';
-import { Pager, PageRows } from './ui.jsx';
 import { Review } from './review.jsx';
 import { useRef, useState } from 'react';
 import { BookOpen, ExternalLink, FileText, Image, Layers3, Link2, Pencil, Search } from 'lucide-react';
 import { kinds } from './data.js';
-import { Button, Empty, LabeledText, Row, Status, TextAction, TitleBar, Tokens } from './ui.jsx';
+import { Button, DetailPages, DetailText, Empty, LabeledText, Pager, PageRows, Row, Status, TextAction, TitleBar, Tokens } from './ui.jsx';
 
 function source(record) {
   if (record.file) return `/api/media/${record.projectId}/${record.id}`;
@@ -64,7 +63,7 @@ function ResourcePreview({ record, data, reload, art }) {
     <div className="resource-preview-actions">
       {showImage && record.file && <Button tone="primary" onClick={() => setSession({ record, source: href })}>查看与批注</Button>}
       {prototype ? window.vibeToolDesktop?.preview ? <>
-        <small>操作后按 Ctrl+Shift+S 截图批注</small>
+        <small>操作后按 {window.vibeToolDesktop.feedback?.mac ? '⇧⌘S' : 'Ctrl+Shift+S'} 截图批注</small>
         <Button tone="primary" disabled={waiting} onClick={launch}>打开交互稿</Button>
       </> : <small>请在新版桌面端打开交互稿</small> : <a className="text-action" href={href} target="_blank" rel="noreferrer">
       <ExternalLink size={16} />{record.file ? '打开附件' : showImage ? '打开原图' : '打开链接'}</a>}
@@ -114,23 +113,26 @@ function ResourcePreview({ record, data, reload, art }) {
 function Details({ record, resource, data, reload, openEntry, edit, go, art }) {
   const dependencies = data.records.filter((item) => record.refs.includes(item.id));
   const dependents = data.records.filter((item) => item.id !== record.id && item.refs.includes(record.id));
-  const batches = data.batches.filter((batch) => batch.refs.includes(record.id) || record.reviews?.some(r => r.batchId === batch.id));
+  const reviewed = new Set(record.reviews?.map(r => r.batchId));
+  const batches = data.batches.filter(batch => batch.refs.includes(record.id) || reviewed.has(batch.id));
+  const impact = [...dependents, ...batches.map(({ id, title }) => ({ kind: 'batch', id, title: id + ' ' + title }))];
   return <article className="panel record-detail library-detail">
     <header className="record-header"><div><div className="detail-meta"><Status>{record.category || kinds[record.kind]}</Status></div>
       <h2>{record.title}</h2>
     </div><Button icon={Pencil} onClick={() => edit({ mode: 'entry', item: record, kind: record.kind, art })}>{resource ? '编辑' : '提出变更'}</Button></header>
     {record.clipId && <Button onClick={() => go('capture', record.id)}>播放录屏与查看批注</Button>}
     {resource && !record.clipId && <ResourcePreview art={art} key={record.id} record={record} data={data} reload={reload} />}
-    {record.motivation && <LabeledText label="动机与取舍"><p className="paragraph">{record.motivation}</p></LabeledText>}
-    {record.body && <LabeledText label={resource ? '用途与说明' : '职责与说明'}><p className="paragraph">{record.body}</p></LabeledText>}
-    {record.design && <LabeledText label={record.kind === 'interface' ? '接口约定' : '详细设计'}><p className="inline-code paragraph">{record.design}</p></LabeledText>}
-    {record.paths.length > 0 && <LabeledText label="代码或验证入口"><Tokens values={record.paths} /></LabeledText>}
-    {dependencies.length > 0 && <LabeledText label="关联资料"><div className="inline-links">
-      {dependencies.map((item) => <TextAction key={item.id} arrow onClick={() => openEntry(item)}>{item.title}</TextAction>)}</div></LabeledText>}
-    {(dependents.length > 0 || batches.length > 0) && <LabeledText label="关联任务与影响范围"><div className="inline-links">
-      {dependents.map((item) => <TextAction key={item.id} arrow onClick={() => openEntry(item)}>{item.title}</TextAction>)}
-      {batches.map((item) => <TextAction key={item.id} arrow onClick={() => go('batches', item.id)}>{item.id} {item.title}</TextAction>)}
-    </div></LabeledText>}
+    {record.motivation && <LabeledText label="动机与取舍"><DetailText label="动机">{record.motivation}</DetailText></LabeledText>}
+    {record.body && <LabeledText label={resource ? '用途与说明' : '职责与说明'}><DetailText label="说明">{record.body}</DetailText></LabeledText>}
+    {record.design && <LabeledText label={record.kind === 'interface' ? '接口约定' : '详细设计'}><DetailText label="设计" className="inline-code">{record.design}</DetailText></LabeledText>}
+    {record.paths.length > 0 && <LabeledText label="代码或验证入口">
+      <DetailPages items={record.paths} label="代码入口">{rows => <Tokens values={rows} />}</DetailPages>
+    </LabeledText>}
+    {[[dependencies, '关联资料'], [impact, '关联任务与影响范围']].map(([items, label]) => items.length > 0 &&
+      <LabeledText key={label} label={label}><DetailPages items={items} label={label}>
+        {rows => <div className="inline-links">{rows.map(item =>
+          <TextAction key={item.kind + item.id} arrow onClick={() => openEntry(item)}>{item.title}</TextAction>)}</div>}
+      </DetailPages></LabeledText>)}
   </article>;
 }
 
@@ -187,7 +189,7 @@ export function Library({ data, reload, route, go, edit, openEntry, resource = f
               className={filter === value ? 'selected' : ''} aria-pressed={filter === value} onClick={() => updateFilters(query, value)}>{label}</button>)}
           </div>
         </div>
-        <Pager {...pager} change={next => {
+        <Pager {...pager} label={resource ? '资源分页' : '架构分页'} change={next => {
           go(page, filtered[next * size].id);
           window.scrollTo(0, 0);
         }} />
@@ -201,7 +203,7 @@ export function Library({ data, reload, route, go, edit, openEntry, resource = f
         </PageRows>
         {!filtered.length && <Empty icon={BookOpen}>{all.length ? '没有匹配的条目。' : resource ? '还没有资源。' : '还没有架构记录。'}</Empty>}
       </aside>
-      {selected ? <Details reload={reload} record={selected} resource={resource} data={data} openEntry={openEntry} edit={edit} go={go} /> :
+      {selected ? <Details key={selected.id} reload={reload} record={selected} resource={resource} data={data} openEntry={openEntry} edit={edit} go={go} /> :
         <div className="panel placeholder-detail"><Empty>{all.length ? '调整搜索或分类后再查看。' : '从上方添加第一条内容。'}</Empty></div>}
     </div>
   </>;
@@ -253,7 +255,7 @@ export function Gallery(props) {
             data: { tags } }, '已更新制作进度');
         }}>{['未标记', ...stages].map(s => <option key={s}>{s}</option>)}</select></label>
       </div>
-      <Details {...props} record={record} resource art />
+      <Details key={record.id} {...props} record={record} resource art />
     </>;
   }
   const used = new Set(items.flatMap(item => item.tags));
