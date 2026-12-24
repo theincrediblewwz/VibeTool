@@ -1,8 +1,8 @@
 import { ViewTabs, BranchLink } from './view-tabs.jsx';
-import { artwork, mainTypes, dimensions } from '../server/artwork.js';
+import { galleryIndex } from './gallery.js';
 import { pageOf } from './paging.js';
 import { Review } from './review.jsx';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { BookOpen, ExternalLink, FileText, Image, Layers3, Link2, Pencil, Search } from 'lucide-react';
 import { kinds } from './data.js';
 import { Button, DetailPages, DetailText, Empty, LabeledText, Pager, PageRows, Row, Status, TextAction, TitleBar, Tokens } from './ui.jsx';
@@ -125,8 +125,8 @@ function Details({ record, resource, data, reload, openEntry, edit, go, art }) {
     <BranchLink page={art?'art':resource?'resources':'architecture'} data={data} go={go} item={record}/>
     {record.clipId && <Button onClick={() => go('capture', record.id)}>播放录屏与查看批注</Button>}
     {resource && !record.clipId && <ResourcePreview art={art} key={record.id} record={record} data={data} reload={reload} />}
-    {record.motivation && <LabeledText label="动机与取舍"><DetailText label="动机">{record.motivation}</DetailText></LabeledText>}
-    {record.body && <LabeledText label={resource ? '用途与说明' : '职责与说明'}><DetailText label="说明">{record.body}</DetailText></LabeledText>}
+    {record.motivation && <LabeledText label="动机与取舍"><DetailText readable label="动机">{record.motivation}</DetailText></LabeledText>}
+    {record.body && <LabeledText label={resource ? '用途与说明' : '职责与说明'}><DetailText readable label="说明">{record.body}</DetailText></LabeledText>}
     {record.design && <LabeledText label={record.kind === 'interface' ? '接口约定' : '详细设计'}><DetailText label="设计" className="inline-code">{record.design}</DetailText></LabeledText>}
     {record.paths.length > 0 && <LabeledText label="代码或验证入口">
       <DetailPages items={record.paths} label="代码入口">{rows => <Tokens values={rows} />}</DetailPages>
@@ -176,7 +176,7 @@ export function Library({ data, reload, route, go, edit, openEntry, resource = f
   }
 
   return <>
-    <TitleBar title={resource ? '资源库' : '架构与决策'} action={create} actionLabel={resource ? '添加资源' : '提出变更'}><ViewTabs page={page} go={go}/></TitleBar>
+    <TitleBar title={resource ? '资源库' : '架构与决策'} action={create} actionLabel={resource ? '添加资源' : '新建提案'}><ViewTabs page={page} go={go}/></TitleBar>
     <div className="split-layout library-layout">
       <aside className="panel side-list">
         <div className="library-controls">
@@ -212,20 +212,29 @@ export function Library({ data, reload, route, go, edit, openEntry, resource = f
   </>;
 }
 
-const initialFilters = { query: '', group: '', tag: '', stage: '', versions: '', offset: 0 };
+const initialFilters = { query: '', group: '', tag: '', stage: '', versions: '', offset: 0, preview: false };
 const groupLabel = name => ({ 角色: '人物', 场景: '风景' })[name] ?? name;
+
+function ArtThumb({ record, interactive, cover, count }) {
+  const [failed, setFailed] = useState(false);
+  const Icon = interactive ? Layers3 : record.url ? Link2 : FileText;
+  const kind = failed ? '预览不可用' : interactive ? '交互稿' : record.file ? '附件' : record.url ? '外部链接' : '资料说明';
+  return <div className="art-thumb">
+    {cover && !failed ? <img loading="lazy" src={cover} alt="" onError={() => setFailed(true)} /> :
+      <div className="art-brief"><span><Icon size={16}/>{kind}</span>
+        <p>{record.body || record.motivation || record.file?.name || record.url || '打开查看关联资料'}</p>
+      </div>}
+    <small>{count ? 'V' + count : '原稿'}</small>
+  </div>;
+}
 
 export function Gallery(props) {
   const { data, route, edit, go, write } = props;
   const [filters, setFilters] = useState(initialFilters);
-  const { query, group, tag, stage, versions, offset } = filters;
+  const { query, group, tag, stage, versions, offset, preview } = filters;
   const update = patch => setFilters({ ...filters, offset: 0, ...patch });
-  const groups = Object.fromEntries((data.tagGroups ?? []).map(g => [g.name, g.tags]));
-  const stages = groups.进度 ?? [];
-  const extra = [...Object.keys(groups).filter(name => !dimensions.includes(name) && !mainTypes.includes(name)), '其他'];
-  const artGroups = [...mainTypes, ...extra.slice(0, -1)];
-  const items = data.records.filter(r => r.kind === 'resource').map(r => artwork(r, groups, artGroups)).filter(Boolean)
-    .sort((a, b) => b.record.updatedAt.localeCompare(a.record.updatedAt));
+  const { items, counts, primary, extra, used, otherTags, stages } = useMemo(
+    () => galleryIndex(data.records, data.tagGroups), [data.records, data.tagGroups]);
   const current = items.find(item => item.record.id === route.id);
   if (current) {
     const { record } = current;
@@ -242,8 +251,7 @@ export function Gallery(props) {
       <Details key={record.id} {...props} record={record} resource art />
     </>;
   }
-  const used = new Set(items.flatMap(item => item.tags));
-  const filtered = items.filter(item => (!group || item.types.includes(group)) &&
+  const filtered = items.filter(item => (!preview || item.cover) && (!group || item.types.includes(group)) &&
     (!tag || item.tags.includes(tag)) && (!stage || item.stage === stage) &&
     (!versions || (versions === 'original' ? !item.count : versions === 'multiple' ? item.count >= 2 : item.count > 0)) &&
     matchesQuery(item.record, query));
@@ -252,43 +260,43 @@ export function Gallery(props) {
   return <div className="gallery">
     <TitleBar title="美术资源" actionLabel="添加素材" action={() => edit({ mode: 'entry', kind: 'resource', art: true })}>
       <div className="art-options">
-        <label className="inline-search"><Search size={17} /><input placeholder="搜索素材、标签或说明" aria-label="搜索美术资源"
+        <label className="inline-search"><Search size={17} /><input type="search" placeholder="搜索素材、标签或说明" aria-label="搜索美术资源"
           value={query} onChange={e => update({ query: e.target.value })} /></label>
-        <select aria-label="按标签筛选" value={tag} onChange={e => update({ tag: e.target.value })}>
-          <option value="">全部标签</option>
+        <select aria-label="按标签筛选" title={tag || '全部标签'} value={tag} onChange={e => update({ tag: e.target.value })}>
+          <option value="">标签不限</option>
           {tag && !used.has(tag) && <option>{tag}</option>}
           {(data.tagGroups ?? []).filter(g => g.tags.some(t => used.has(t))).map(g => <optgroup key={g.name} label={g.name}>
             {g.tags.filter(t => used.has(t)).map(t => <option key={t}>{t}</option>)}</optgroup>)}
+          {!!otherTags.length && <optgroup label="其他标签">{otherTags.map(t => <option key={t}>{t}</option>)}</optgroup>}
         </select>
-        <select aria-label="制作进度" value={stage} onChange={e => update({ stage: e.target.value })}>
-          <option value="">全部进度</option>
+        <select aria-label="制作进度" title={stage || '全部进度'} value={stage} onChange={e => update({ stage: e.target.value })}>
+          <option value="">进度不限</option>
           {[...stages, '未标记'].map(s => <option key={s}>{s}</option>)}
         </select>
         <select aria-label="版本筛选" value={versions} onChange={e => update({ versions: e.target.value })}>
-          <option value="">全部版本</option><option value="original">仅原稿</option>
+          <option value="">版本不限</option><option value="original">仅原稿</option>
           <option value="changed">有更新</option><option value="multiple">多次更新</option>
         </select>
 
       </div>
     </TitleBar>
-    <div className="art-types">{['', ...mainTypes].map(name =>
+    <div className="art-types">{['', ...primary].map(name =>
         <button key={name} aria-pressed={group === name} onClick={() => update({ group: name })}>
-          {name ? groupLabel(name) : '全部'} <small>{name ? items.filter(i => i.types.includes(name)).length : items.length}</small>
+          {name ? groupLabel(name) : '全部'} <small>{name ? counts.get(name) : items.length}</small>
         </button>)}
         <select aria-label="更多分类" value={extra.includes(group) ? group : ''} onChange={e => update({ group: e.target.value })}>
           <option value="">更多分类</option>
-          {extra.map(name => <option value={name} key={name}>{name} · {items.filter(i => i.types.includes(name)).length}</option>)}
+          {extra.map(name => <option value={name} key={name}>{groupLabel(name)} · {counts.get(name)}</option>)}
         </select>
+        <button className="preview-only" aria-pressed={preview} onClick={() => update({ preview: !preview })}><Image size={16}/>仅看缩略图</button>
         <TextAction onClick={() => setFilters(initialFilters)}>重置</TextAction>
     </div>
     <div className="art-results"><ViewTabs page="art" go={go}/><span>{filtered.length} 项 · 最近更新优先</span>
       <Pager total={filtered.length} size={size} index={index} change={offset => update({ offset })} /></div>
     <div className="art-grid">
       {filtered.slice(index * size, (index + 1) * size).map(({ record, tags, stage, count, cover, interactive }) =>
-        <button className="panel art-card" key={record.id} onClick={() => { go('art', record.id); window.scrollTo(0, 0); }}>
-          <div className="art-thumb">{cover ? <img loading="lazy" src={cover} alt="" /> :
-            <><Image size={32} />{interactive ? '交互稿' : record.category || '素材'}</>}
-            <small>{count ? 'V' + count : '原稿'}</small></div>
+        <button className="panel art-card" title={record.title} key={record.id} onClick={() => { go('art', record.id); window.scrollTo(0, 0); }}>
+          <ArtThumb key={cover} record={record} cover={cover} interactive={interactive} count={count}/>
           <div className="art-caption">
             <strong>{record.title}</strong>
             <Status tone={['已确认','已实装'].includes(stage) ? 'green' : stage.startsWith('待') ? 'amber' : 'neutral'}>{stage}</Status>

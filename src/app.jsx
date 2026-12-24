@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArchiveRestore, Check, ChevronDown, CircleAlert, Folder, Images, GitBranch, House, Layers3,
-  Video, MessageSquareText, Menu, NotebookText, Plug, Plus, Search, SlidersHorizontal, Terminal, Trash2,
+  Video, MessageSquareText, Menu, NotebookText, Plug, Plus, Power, Search, SlidersHorizontal, Terminal, Trash2,
 } from 'lucide-react';
 import { PromptLibrary, ProjectView } from './studio.jsx';
 import { Changes } from './changes.jsx';
@@ -20,8 +20,23 @@ const primary = [['home', House], ['batches', GitBranch], ['architecture', Layer
 const secondary = [['rules', SlidersHorizontal], ['connect', Plug], ['prompt', MessageSquareText]];
 const searchShortcut = /^mac/i.test(navigator.userAgentData?.platform ?? navigator.platform) ? '⌘ K' : 'Ctrl K';
 
-function Sidebar({ data, page, go, edit, mobile }) {
+function Sidebar({ data, page, go, edit, mobile, closeNav }) {
   const [expanded, setExpanded] = useState(false);
+  const control = useRef(null);
+  const sidebar = useRef(null);
+  useEffect(() => {
+    if (mobile) sidebar.current.querySelector('[aria-current="page"]')?.focus();
+  }, [mobile]);
+  useEffect(() => {
+    if (!expanded) return;
+    const dismiss = e => { if (!control.current?.contains(e.target)) setExpanded(false); };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [expanded]);
   const project = data.project;
   const recorder = useRecorder();
   function openProjectEditor(mode, item) {
@@ -33,13 +48,19 @@ function Sidebar({ data, page, go, edit, mobile }) {
       className={`nav-link ${page === id ? 'selected' : ''}`} onClick={() => { setExpanded(false); go(id); }}>
       <Icon size={23} strokeWidth={1.85} /><span>{titles[id]}</span></button>);
   }
-  return <aside className={`sidebar ${mobile ? 'sidebar--open' : ''}`}>
+  return <aside id="navigation" ref={sidebar} className={`sidebar ${mobile ? 'sidebar--open' : ''}`}
+    onKeyDown={e => { if (mobile && e.key === 'Escape' && !expanded) closeNav(); }}>
     <button type="button" className="brand" onClick={() => go('home')}><span className="brand-icon"><Terminal size={26} strokeWidth={2.4} /></span>VibeTool</button>
-    <div className="project-control">
-      <button className="project-trigger" type="button" aria-expanded={expanded} aria-label={`切换项目，当前 ${project.name}`} onClick={() => setExpanded(!expanded)}>
+    <div className="project-control" ref={control} onKeyDown={event => {
+      if (expanded && event.key === 'Escape') {
+        setExpanded(false);
+        control.current.querySelector('.project-trigger').focus();
+      }
+    }}>
+      <button className="project-trigger" type="button" title={project.name} aria-expanded={expanded} aria-label={`切换项目，当前 ${project.name}`} onClick={() => setExpanded(!expanded)}>
         <span><strong>{project.name}</strong><small>{project.demo ? '示例项目' : '当前项目'}</small></span><ChevronDown size={20} /></button>
       {expanded && <div className="project-menu" aria-label="项目列表">
-        {data.projects.map((item) => <button type="button" key={item.id} onClick={() => { setExpanded(false); go('home', null, item.id); }}>
+        {data.projects.map((item) => <button type="button" key={item.id} aria-current={item.id === project.id || undefined} onClick={() => { setExpanded(false); go('home', null, item.id); }}>
           <span>{item.name}</span>{item.id === project.id && <Check size={17} />}</button>)}
         <div className="project-menu-tools">
           <button type="button" onClick={() => openProjectEditor('project')}><Plus size={17} />新建项目</button>
@@ -53,7 +74,12 @@ function Sidebar({ data, page, go, edit, mobile }) {
     <nav aria-label="主导航">{nav(primary)}<hr />{nav(secondary)}</nav>
     {recorder.phase !== 'idle' ? <button className="rec-status" onClick={() => go('capture')}>
       {recorder.phase === 'recording' ? '● 录制中 · ' + desktop.recordKey : recorder.phase === 'retry' ? '录屏待保存' : '录屏处理中…'}
-    </button> : <span className="sidebar-footer"><i />本地工作区</span>}
+    </button> : <div className="sidebar-footer"><i />本地工作区
+      {window.vibeToolDesktop?.windowAction && <button className="quit-workspace" type="button" aria-label="退出 VibeTool"
+        title="退出 VibeTool 和本地后台（Ctrl+Shift+Q）" onClick={() => window.vibeToolDesktop.windowAction('confirm-quit')}>
+        <Power size={15} />退出
+      </button>}
+    </div>}
   </aside>;
 }
 
@@ -61,6 +87,7 @@ function SearchDialog({ project, search, onClose, openEntry }) {
   const [query, setQuery] = useState(search.path ?? '');
   const [result, setResult] = useState({ query: '', items: [], error: '' });
   const [selected, setSelected] = useState(0);
+  const hits = useRef(null);
   const ready = result.query === query.trim();
   const filePath = Boolean(search.path && query.trim() === search.path);
   const sourceLog = search.sourceLog;
@@ -81,18 +108,20 @@ function SearchDialog({ project, search, onClose, openEntry }) {
     <label className="inline-search search-input"><Search size={22} /><input aria-label="搜索任务、模块、资源" data-autofocus
       placeholder="输入功能、编号、报错或文件路径…" value={query} onChange={(event) => { setSelected(0); setQuery(event.target.value); }}
       onKeyDown={(event) => {
-        if (!ready || !result.items.length) return;
+        if (!ready || !result.items.length || event.nativeEvent.isComposing) return;
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault();
-          setSelected((index) => Math.max(0, Math.min(result.items.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1))));
+          const next = Math.max(0, Math.min(result.items.length - 1, selected + (event.key === 'ArrowDown' ? 1 : -1)));
+          setSelected(next);
+          hits.current.children[next]?.scrollIntoView({ block: 'nearest' });
         }
         if (event.key === 'Enter') { event.preventDefault(); pick(result.items[selected]); }
       }} /></label>
-    <div className="search-results" aria-live="polite">
+    <div className="search-results" ref={hits} aria-live="polite">
       {!query.trim() ? <div className="quiet-empty">例如「预览空白」或「src/preview/resolve.ts」</div> :
         !ready ? <div className="quiet-empty">搜索中…</div> :
           result.error ? <div className="inline-error">{result.error}</div> : result.items.length ? result.items.map((item, index) =>
-            <Row key={item.id} className={`search-result ${selected === index ? 'selected' : ''}`} onMouseEnter={() => setSelected(index)}
+            <Row key={item.id} className={`search-result ${selected === index ? 'selected' : ''}`} onMouseMove={() => setSelected(index)}
               arrow onClick={() => pick(item)}><span className="search-type">{kinds[item.kind]}</span>
               <span><strong>{item.title}</strong><small>{item.description || item.id}</small></span></Row>) :
             <Empty icon={Search}>{filePath ? '没有其他条目关联这个文件。' : '没有匹配的条目。'}</Empty>}
@@ -148,6 +177,17 @@ export function App() {
   const [editor, edit] = useState(null);
   const [search, setSearch] = useState(null);
   const [mobile, setMobile] = useState(false);
+  const menu = useRef(null);
+  function closeNav() {
+    setMobile(false);
+    requestAnimationFrame(() => menu.current?.focus());
+  }
+  useEffect(() => {
+    const wide = matchMedia('(min-width: 971px)');
+    function reset() { if (wide.matches) setMobile(false); }
+    wide.addEventListener('change', reset);
+    return () => wide.removeEventListener('change', reset);
+  }, []);
   const [toast, setToast] = useState(null);
   const close = () => edit(null);
   const beforeNavigate = useRef(null);
@@ -164,6 +204,7 @@ export function App() {
     const handler = (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && hasProject && !modalOpen && !document.querySelector('dialog[open]:not(.search-dialog)')) {
         event.preventDefault();
+        setMobile(false);
         setSearch((open) => open ? null : {});
       }
     };
@@ -236,7 +277,7 @@ export function App() {
   const pages = {
     prompt: <PromptLibrary key={data.project.id} {...pageProps} />,
     home: <Workbench {...pageProps} />,
-    batches: <Batches {...pageProps} />,
+    batches: <Batches key={data.project.id} {...pageProps} />,
     architecture: <Library key={`architecture-${data.project.id}`} {...pageProps} />,
     capture: <Capture key={data.project.id} {...pageProps} />,
     art: <Gallery key={data.project.id} {...pageProps} />,
@@ -248,11 +289,12 @@ export function App() {
     connect: <Connection {...pageProps} />,
   };
   return <div className="app-shell">
-    {mobile && <button className="mobile-scrim" type="button" aria-label="关闭导航" onClick={() => setMobile(false)} />}
-    <Sidebar key={data.project.id} data={data} page={route.page} go={go} edit={edit} mobile={mobile} />
-    <div className="content-shell">
+    {mobile && <button className="mobile-scrim" type="button" aria-label="关闭导航" onClick={closeNav} />}
+    <Sidebar key={data.project.id} data={data} page={route.page} go={go} edit={edit} mobile={mobile} closeNav={closeNav} />
+    <div className="content-shell" inert={mobile}>
       <header className="top-bar">
-        <button type="button" className="icon-button mobile-menu-button" aria-label="打开导航" onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
+        <button type="button" ref={menu} className="icon-button mobile-menu-button" aria-label="打开导航"
+          aria-controls="navigation" aria-expanded={mobile} onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
         <div ref={setToolbar} className="tools-mount" />
         <span className="fallback-title">{titles[route.page]}</span>
         <button type="button" className="global-search" aria-label="搜索工作区" onClick={() => setSearch({})}><Search size={21} />

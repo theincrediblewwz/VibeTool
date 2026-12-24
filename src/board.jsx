@@ -1,6 +1,6 @@
 import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Crosshair, Expand, Minus, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
-import { Button } from './ui.jsx';
+import { ChevronRight, Crosshair, Expand, Minus, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Button, Disclosure } from './ui.jsx';
 import { canParent, indexTree, layoutTree, nameOf } from './tree.js';
 
 const width = 184, height = 78;
@@ -89,6 +89,15 @@ export function Board({ doc, update, openRef, children, target, data }) {
     for (let p=tree.byId.get(id)?.parent; p; p=tree.byId.get(p)?.parent) next.delete(p);
     fold(next); select(id); search(''); setLocate(id);
   }
+  function toggleBranch(id, collapse = !folded.has(id)) {
+    if (!tree.children.get(id)?.length) return;
+    const next = new Set(folded);
+    if (collapse) next.add(id);
+    else next.delete(id);
+    fold(next);
+    select(id);
+    setLocate(id);
+  }
   const patch = (id, fields) => update({nodes:doc.nodes.map(n => n.id === id ? {...n,...fields} : n)});
   function add(parent='', pos) {
     const id=crypto.randomUUID();
@@ -134,6 +143,7 @@ export function Board({ doc, update, openRef, children, target, data }) {
     if (mode === 'pan') return;
     if (mode === 'node') {
       if (Math.hypot(dx,dy) > 3) patch(id,{x:Math.round(at.x+dx/view.z), y:Math.round(at.y+dy/view.z)});
+      else if (view.z < .48) setLocate(id);
       return;
     }
     const p=world(e);
@@ -153,7 +163,12 @@ export function Board({ doc, update, openRef, children, target, data }) {
   return <div className={'board-pair'+(wide?' board-wide':'')}>
     <div className="panel board-left">
       <div className="board-tools">
-        <div className="find-node"><Search size={16}/><input aria-label="搜索节点" placeholder={'搜索 '+doc.nodes.length+' 个节点'} value={query} onChange={e => search(e.target.value)} />
+        <div className="find-node"><Search size={16}/><input type="search" aria-label="搜索节点" placeholder={'搜索 '+doc.nodes.length+' 个节点'} value={query}
+          onChange={e => search(e.target.value)} onKeyDown={e => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === 'Escape') search('');
+            if (e.key === 'Enter' && result?.length) reveal(result[0].id);
+          }} />
           {result && <div className="node-results panel">{result.length ? result.map(n =>
             <button key={n.id} onClick={() => reveal(n.id)}>{nameOf(n)}</button>) : '无匹配节点'}</div>}</div>
         <Button icon={Plus} onClick={() => add()}>节点</Button>
@@ -174,7 +189,7 @@ export function Board({ doc, update, openRef, children, target, data }) {
         onPointerCancel={() => {cancelAnimationFrame(frame.current);drag.current=null;moveTo(null);}}
         style={{backgroundPosition:x+'px '+y+'px'}}>
         {!doc.nodes.length && <div className="canvas-empty">右键新建第一个节点</div>}
-        <div className="map-world" style={{transform:'translate('+x+'px,'+y+'px) scale('+z+')'}}>
+        <div className="map-world" style={{transform:'translate('+x+'px,'+y+'px) scale('+z+')', '--control-size': 26/z+'px', '--fold-offset': Math.min(13/z,17)+'px'}}>
           <svg width="1" height="1" aria-hidden="true">
             {layout.boxes.map(b => {
               const a=position(layout.points.get(b.parent)), p=position(b);
@@ -190,17 +205,25 @@ export function Board({ doc, update, openRef, children, target, data }) {
             return <div data-node={n.id} key={n.id} style={{left:pos.x,top:pos.y,width,height}}
               className={'map-node'+(!n.parent?' root-node':'')+(n.id===selected?' is-picked':'')}>
               <button className="node-label" title={nameOf(n)} onPointerDown={e => start(e,'node',n.id)}
-                onKeyDown={e => {if (e.key==='Enter') {select(n.id);focusTitle.current?.focus();}}}>
+                aria-pressed={n.id === selected} onKeyDown={e => {
+                  if (e.key === 'Enter') { e.preventDefault(); reveal(n.id); focusTitle.current?.focus(); }
+                  if (e.key === ' ') { e.preventDefault(); reveal(n.id); }
+                  if (count && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                    e.preventDefault(); toggleBranch(n.id, e.key === 'ArrowLeft');
+                  }
+                }}>
                 <strong>{nameOf(n)}</strong><small>{n.note || (count ? count+' 个子节点' : n.ref ? (n.title || n.ref) : '双击编辑')}</small>
               </button>
-              {count>0 && <button className="node-fold" aria-label={folded.has(n.id)?'展开分支':'折叠分支'} onPointerDown={e=>e.stopPropagation()}
-                onClick={() => {const next=new Set(folded); if (next.has(n.id)) next.delete(n.id); else next.add(n.id); fold(next);setLocate(n.id);}}>
-                {folded.has(n.id)?<ChevronRight size={16}/>:<ChevronDown size={16}/>}</button>}
-              <button className="node-port" aria-label={'连接或新建子节点 · '+nameOf(n)} title="拖到空白处创建子节点，拖到节点上建立上下级"
-                onPointerDown={e=>start(e,'link',n.id)} onClick={e=>{if (!e.detail) add(n.id);}}><Plus size={14}/></button>
+              {z>=.48 && count>0 && <button className="node-fold" aria-expanded={!folded.has(n.id)}
+                aria-label={folded.has(n.id)?'展开分支':'折叠分支'} title={nameOf(n)+' · '+count+' 个子节点'} onPointerDown={e=>e.stopPropagation()}
+                onClick={() => toggleBranch(n.id)}>
+                <ChevronRight size={16} strokeWidth={2.4}/></button>}
+              {z>=.48 && <button className="node-port" aria-label={'连接或新建子节点 · '+nameOf(n)} title="拖到空白处创建子节点，拖到节点上建立上下级"
+                onPointerDown={e=>start(e,'link',n.id)} onClick={e=>{if (!e.detail) add(n.id);}}><Plus size={16}/></button>}
             </div>;
           })}
         </div>
+        {z<.48 && <span className="overview-tip">点击节点放大编辑</span>}
         {menu && <div className="panel board-menu" style={{left:menu.x,top:menu.y}} onPointerDown={e=>e.stopPropagation()}>
           <button onClick={()=>add('',menu.pos)}>新建节点</button>
           {(menu.id || selected) && <button onClick={()=>add(menu.id || selected,menu.id ? undefined : menu.pos)}>新建子节点</button>}
@@ -220,7 +243,7 @@ export function Board({ doc, update, openRef, children, target, data }) {
         <input ref={focusTitle} aria-label="节点标题" value={node.ref ? node.alias ?? node.title : node.title}
           onChange={e=>patch(node.id,{[node.ref?'alias':'title']:e.target.value})} placeholder={node.ref?'视图名称':'节点标题'} />
         {node.ref && <small>原条目 v{node.sourceVersion} · {node.title}</small>}
-        {source && <details className="source-note"><summary>查看原文摘要</summary>
+        {source && <details key={source.id} className="source-note"><Disclosure>查看原文摘要</Disclosure>
           {(source.objective || source.design || source.body || source.description || source.title).slice(0,650)}</details>}
         <select aria-label="上级节点" value={node.parent || ''} onChange={e=>{patch(node.id,{parent:e.target.value,x:undefined,y:undefined}); if(e.target.value) reveal(e.target.value);}}>
           <option value="">顶层节点</option>{parents}

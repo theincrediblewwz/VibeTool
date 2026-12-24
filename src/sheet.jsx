@@ -5,6 +5,10 @@ import { nameOf } from './tree.js';
 
 const fonts = ['Microsoft YaHei', 'SimSun', 'KaiTi', 'SimHei', 'PingFang SC', 'Arial', 'Georgia', 'Consolas'];
 const labels = ['微软雅黑', '宋体', '楷体', '黑体', '苹方'];
+function columnWidth(name) {
+  if (/^(图标|标记|信物|序号|品质|评级|卢恩|权重|状态|图稿|编号|类别|来源|进度|处理进度)$/.test(name)) return 100;
+  return /效果|意见|说明|想法|选择|调整|详细|数值|备注/.test(name) ? 218 : 150;
+}
 function cellStyle(c) {
   return { backgroundColor:c.fill, color:c.color, fontFamily:c.font, fontSize:c.size,
     fontWeight:c.bold ? 700:400, fontStyle:c.italic?'italic':undefined, textAlign:c.align };
@@ -17,12 +21,26 @@ export function Sheet({ doc, update, openRef, project }) {
   const [error, warn] = useState('');
   const [preview, show] = useState('');
   const file = useRef(null);
+  const scroll = useRef(null);
+  const added = useRef(null);
   const linked = doc.type === 'view';
+  const pinPair = linked || (doc.columns.length > 1 && /^(图标|标记|序号|编号)$/.test(doc.columns[0]) && columnWidth(doc.columns[1]) === 150);
+  const firstWidth = linked ? 150 : columnWidth(doc.columns[0]);
   const index = useMemo(()=>new Map(doc.nodes.map(n => [n.id,n])),[doc.nodes]);
   const filtered = query ? doc.nodes.filter(n => [n.title,n.alias,n.note,n.ref,...(n.cells ?? []).map(c=>c.text)]
     .join(' ').toLowerCase().includes(query.toLowerCase())) : doc.nodes;
   const current = Math.min(page, Math.max(0, Math.ceil(filtered.length/30)-1));
   const rows = filtered.slice(current*30,current*30+30);
+  useLayoutEffect(() => {
+    scroll.current.scrollTop = 0;
+  }, [current, query]);
+  useLayoutEffect(() => {
+    if (!added.current || added.current !== active.row) return;
+    added.current = null;
+    scroll.current.scrollTop = scroll.current.scrollHeight;
+    scroll.current.scrollLeft = 0;
+    scroll.current.querySelector('tbody tr:last-child textarea')?.focus({ preventScroll: true });
+  }, [active.row]);
   const row = rows.find(n=>n.id===active.row) ?? rows[0];
   const col = Math.min(active.col,doc.columns.length-1);
   const cell = row?.cells?.[col] ?? {};
@@ -48,6 +66,7 @@ export function Sheet({ doc, update, openRef, project }) {
   }
   function addRow() {
     const id=crypto.randomUUID();
+    added.current = id;
     update({nodes:[...doc.nodes,{id,title:linked?'新节点':'',parent:'',note:'',cells:[]}]});
     turn(Math.floor(doc.nodes.length/30)); search('');select({row:id,col:0});
   }
@@ -85,10 +104,10 @@ export function Sheet({ doc, update, openRef, project }) {
       {!linked && row && <button className="icon-button" title="删除选中行" onClick={()=>update({nodes:doc.nodes.filter(n=>n.id!==row.id)})}><Trash2 size={17}/></button>}
     </div>
     {error && <div className="inline-error">{error}</div>}
-    <div className="sheet-scroll">
+    <div ref={scroll} className={'sheet-scroll'+(pinPair?' pin-pair':'')} style={{'--first-width': firstWidth+'px'}}>
       <table className="studio-grid">
-        <colgroup><col style={{width:44}}/>{linked && <><col/><col/><col/></>}
-          {doc.columns.map((h,i)=><col key={i} style={{width:/^(图标|标记|信物|序号|品质|评级|卢恩|权重|状态|图稿|编号|类别|来源|进度|处理进度)$/.test(h)?100:/效果|意见|说明|想法|选择|调整|详细|数值|备注/.test(h)?218:150}}/>)}
+        <colgroup><col style={{width:44}}/>{linked && <><col style={{width:150}}/><col style={{width:150}}/><col style={{width:218}}/></>}
+          {doc.columns.map((h,i)=><col key={i} style={{width:columnWidth(h)}}/>)}
         </colgroup>
         <thead><tr><th>#</th>{linked && <><th>上级</th><th>节点名称</th><th>修改意见</th></>}
           {doc.columns.map((h,i)=><th key={i}><input value={h} aria-label={'列名 '+(i+1)} onChange={e=>update({columns:doc.columns.map((c,j)=>i===j?e.target.value:c)})}/>

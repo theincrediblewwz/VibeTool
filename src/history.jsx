@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Folder } from 'lucide-react';
+import { Folder, FolderOpen } from 'lucide-react';
 import { getHistory } from './data.js';
-import { Button, Pager } from './ui.jsx';
+import { Button, Disclosure, Pager } from './ui.jsx';
 
 export function useHistory({ project, query = '', batch = '', focus = '', page = 1,
   detail = false, timeline = false, enabled = true, revision }) {
@@ -55,14 +55,15 @@ export function HistoryPager({ request, onPage, label = '工作记录分页' }) 
 export function HistoryFolder({ title, count, defaultOpen = false, open, onOpen, className = '', children }) {
   const [expanded, setExpanded] = useState(defaultOpen);
   const visible = open ?? expanded;
+  const Icon = visible ? FolderOpen : Folder;
   return <details className={`history-folder ${className}`} open={visible} onToggle={(event) => {
     const next = event.currentTarget.open;
     if (next !== visible) (onOpen ?? setExpanded)(next);
   }}>
-    <summary title={title}><ChevronRight className="folder-chevron" size={15} aria-hidden="true" />
-      <Folder size={17} aria-hidden="true" /><span>{title}</span>
+    <Disclosure title={title}>
+      <Icon size={17} aria-hidden="true" /><span>{title}</span>
       {count != null && <small>{count.toLocaleString('zh-CN')} 条</small>}
-    </summary>
+    </Disclosure>
     {visible && children}
   </details>;
 }

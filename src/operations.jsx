@@ -97,7 +97,7 @@ function RecordRows({ items, selectedId, pick }) {
   return items.map((item) => <Row key={item.id} className={`side-row library-row ${selectedId === item.id ? 'selected' : ''}`}
     aria-current={selectedId === item.id ? 'true' : undefined} onClick={() => pick(item.id)}>
     <span className="resource-icon"><ClipboardList size={18} /></span>
-    <span><strong>{item.title}</strong><small>{item.batchId ? `${item.batchId} · ` : ''}{date(item.createdAt)}</small></span>
+    <span><strong>{item.title}</strong><small>{item.batchId ? `${item.batchId} · ` : ''}{date(item.createdAt, true)}</small></span>
   </Row>);
 }
 
@@ -188,6 +188,7 @@ export function Records({ data, route, go, edit, openFile }) {
     go('records', id);
   }
   function switchMode(value) {
+    if (value === 'folders' && !route.id && selected) go('records', selected.id);
     setQuery('');
     setPage(1);
     setMode(value);
@@ -226,7 +227,7 @@ export function Records({ data, route, go, edit, openFile }) {
         </header>
         {feedbackView ? <><div className="detail-meta"><time>{date(selected.createdAt, true)}</time><span>{selected.actor === 'ai' ? 'AI' : '手动记录'}</span></div>
           <DetailText label="反馈正文" className="feedback-body">{selected.body}</DetailText></> : <LogDetail log={selected} openFile={openFile} showStatus={false} />}
-      </article> : <div className="panel"><HistoryStatus request={{ loading: request.loading }}
+      </article> : <div className="panel"><HistoryStatus request={request}
         empty={route.id && !feedbackView && !request.error ? '找不到这条记录。' : '选择一条记录查看详情。'} /></div>}
     </div>
   </>;
@@ -261,10 +262,10 @@ export function Connection({ data, edit }) {
         <header className="section-heading"><h2><GitPullRequest size={23} />写回 VibeTool</h2></header>
         <LabeledText label="从终端提交"><Command command="vibetool write --json -" /></LabeledText>
         <LabeledText label="工作记录 · 用户原话">
-          <pre>{JSON.stringify({ action:'quote-add', source:'unknown', body:'用户的逐字原话', note:'可选的背景说明' }, null, 2)}</pre>
+          <Command className="json-example" copyLabel="复制原话示例" command={JSON.stringify({ action:'quote-add', source:'unknown', body:'用户的逐字原话', note:'可选的背景说明' }, null, 2)} />
           <p className="muted">语音转写用 voice，打字用 text，来源不明用 unknown。可附 batchId 和唯一的 requestId。请保留原文，不把解读写进原话。</p>
         </LabeledText>
-        <LabeledText label="一条反馈"><pre>{JSON.stringify({ action: 'change', op: 'create', kind: 'feedback', data: { title: '补充失败样例', body: '建议补充无法读取的文件作为回归样例。' } }, null, 2)}</pre></LabeledText>
+        <LabeledText label="一条反馈"><Command className="json-example" copyLabel="复制反馈示例" command={JSON.stringify({ action: 'change', op: 'create', kind: 'feedback', data: { title: '补充失败样例', body: '建议补充无法读取的文件作为回归样例。' } }, null, 2)} /></LabeledText>
         <p className="muted">新增、更新和归档普通内容即时生效。规则、架构和公共接口的同类操作进入待确认队列。</p>
         <LabeledText label="操作格式与更多示例"><Command command="vibetool help" /></LabeledText>
       </article>

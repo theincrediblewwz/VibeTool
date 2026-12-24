@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, History, Undo2 } from 'lucide-react';
 import { date, send } from './data.js';
-import { Button, Empty, Pager, TitleBar } from './ui.jsx';
+import { Button, Disclosure, Empty, Pager, TitleBar } from './ui.jsx';
 import { nameOf } from './tree.js';
 
 const format = value => {
@@ -70,7 +70,7 @@ export function Changes({ data, go, id, restore, close }) {
             {c.before!=null && <p className="change-before">修改前　{description(c.field,c.before)}</p>}
             {c.after!=null && <p className="change-after">修改后　{description(c.field,c.after)}</p>}
           </article>)}
-          <details open={record.version===1 && record.changes.length<2}><summary>此版本内容</summary>
+          <details key={record.id+':'+record.version} open={record.version===1 && record.changes.length<2}><Disclosure>此版本内容</Disclosure>
             {doc.text && <p className="paragraph">{doc.text}</p>}
             {doc.items && <p className="paragraph">{format(doc.items)}</p>}
             <Pager total={doc.nodes?.length || 0} size={30} index={snapshotPage} change={turn} label="快照翻页"/>

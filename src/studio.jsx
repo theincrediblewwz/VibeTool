@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, CircleCheck, Copy, FileText, History, Network, Plus, Save, Send, Table2 } from 'lucide-react';
-import { Button, Empty, Modal, Pager, TitleBar } from './ui.jsx';
+import { Button, Disclosure, Empty, Modal, Pager, TitleBar } from './ui.jsx';
 import { date, send, titles, writeClipboard } from './data.js';
 import { Changes } from './changes.jsx';
 import { Board } from './board.jsx';
@@ -25,7 +25,7 @@ function PromptBox({text, onChange, quick, title='Prompt 正文'}) {
     <div className="studio-line"><strong>{title}</strong><CopyText text={withQuick(text,quick)} /></div>
     {onChange ? <textarea placeholder="写下目标、约束与验收条件…" aria-label={title} value={text} onChange={e=>onChange(e.target.value)}/>
       : <p>{text}</p>}
-    {!!enabled.length && <details><summary>复制时追加 {enabled.length} 条快捷要求</summary>
+    {!!enabled.length && <details><Disclosure>复制时追加 {enabled.length} 条快捷要求</Disclosure>
       {enabled.map((item,i)=><p key={item.id}>{i+1}. {item.text}</p>)}</details>}
   </div>;
 }

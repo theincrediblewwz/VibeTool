@@ -1,5 +1,5 @@
 import { QuickPanel } from './quick.jsx';
-import { CircleAlert, ClipboardList, FileText, Plus, Terminal } from 'lucide-react';
+import { Check, CircleAlert, ClipboardList, FileText, Plus, Terminal } from 'lucide-react';
 import { cliConnection, date, kinds, outcomes, stages } from './data.js';
 import { BatchStatus, Button, Command, Empty, Row, Status, TextAction, TitleBar } from './ui.jsx';
 
@@ -13,15 +13,16 @@ function ActiveBatch({ batch, go, edit }) {
   const progressIndex = stages.findIndex(([id]) => id === currentStage);
   return <section className="active-panel">
     <div className="active-main">
-      <div className="active-label"><i />当前批次</div>
-      <code className="active-id">{batch.id}</code>
+      <div className="active-label"><i />当前批次<code className="active-id">{batch.id}</code>
+        {batch.pending?.length ? <button onClick={() => go('batches', batch.id)}>待确认 · {batch.pending.length} 条</button> : <BatchStatus batch={batch} />}
+      </div>
       <h2>{batch.title}</h2>
       <p>{batch.objective}</p>
       <Button tone="primary" onClick={() => go('batches', batch.id)}>查看批次</Button>
     </div>
     <ol className="active-stages" aria-label="当前进展">
       {stages.map(([id, title], index) => <li key={id} aria-current={index === progressIndex ? 'step' : undefined}
-        className={index <= progressIndex ? 'has-progress' : ''}><i />{title}</li>)}
+        className={index < progressIndex ? 'has-progress' : ''}><i>{index < progressIndex && <Check size={13} strokeWidth={3} />}</i>{title}</li>)}
     </ol>
   </section>;
 }
@@ -42,7 +43,8 @@ function Recent({ logs, go }) {
     <header className="section-heading"><h2>最近记录</h2>{logs.length > 2 && <TextAction arrow onClick={() => go('records')}>全部记录</TextAction>}</header>
     <div className="panel row-stack">
       {logs.length ? logs.slice(0, 2).map((log) => <Row className="recent-row" key={log.id} arrow onClick={() => go('records', log.id)}>
-        <strong>{log.title}</strong><Status tone={log.outcome === 'passed' ? 'green' : 'neutral'}>{outcomes[log.outcome] ?? '进展'}</Status><time>{date(log.createdAt)}</time>
+        <strong>{log.title}</strong><Status tone={log.outcome === 'passed' ? 'green' : log.outcome === 'failed' ? 'red' : 'neutral'}>{outcomes[log.outcome] ?? '进展'}</Status>
+        <time dateTime={log.createdAt}>{date(log.createdAt, true)}</time>
       </Row>) : <Empty icon={ClipboardList}>工作进展和验收结果会出现在这里。</Empty>}
     </div>
   </section>;

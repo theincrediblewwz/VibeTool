@@ -28,6 +28,13 @@ export function QuickPanel({data, write, go}) {
   const [editing, edit]=useState(null);
   const field=useRef(null);
   const from=useRef(null);
+  const pending = busy || input !== (editing?.text ?? '');
+  useEffect(() => {
+    if (!pending) return;
+    const warn = e => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [pending]);
   async function save(next) {
     if (busy) return;
     wait(true);preview(next);
@@ -63,6 +70,6 @@ export function QuickPanel({data, write, go}) {
     }}><input ref={field} disabled={busy} maxLength={1000} aria-label="快捷要求" placeholder="添加本次要求…" value={input} onChange={e=>type(e.target.value)}/>
       {editing && <button type="button" title="取消编辑" onClick={()=>{edit(null);type('');}}><X size={16}/></button>}
       <button type="submit" disabled={busy || !input.trim()} title={editing?'保存要求':'添加要求'}>{editing?<Check size={17}/>:<Plus size={17}/>}</button></form>
-    <small>已选 {used} 项，按顺序附在任务单和 Prompt 后，取消勾选后停用。</small>
+    <small>已选 {used} 项 · 按勾选项的顺序追加到任务单和 Prompt</small>
   </section>;
 }

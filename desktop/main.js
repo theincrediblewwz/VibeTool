@@ -65,6 +65,14 @@ function openExternal(rawUrl) {
   if (url.protocol === 'https:' || url.protocol === 'http:') void shell.openExternal(url.href).catch(console.error);
 }
 
+function confirmQuit(current) {
+  if (quitting || !current || current.isDestroyed()) return;
+  const choice = dialog.showMessageBoxSync(current, { type:'question', title:'VibeTool',
+    message:'退出 VibeTool 和本地后台？', detail:'请先保存改动，并确认没有正在写入的任务。',
+    buttons:['取消','退出 VibeTool'], defaultId:0, cancelId:0 });
+  if (choice === 1) app.quit();
+}
+
 function showWorkspace() {
   if (!origin || quitting) return;
   if (window) {
@@ -99,13 +107,12 @@ function showWorkspace() {
     current.webContents.on('did-finish-load', update);
     // Window-local, so neither games nor a hidden workspace intercept the chord.
     current.webContents.on('before-input-event', (event, input) => {
-      if (input.type !== 'keyDown' || input.code !== 'KeyQ' || !input.control || !input.shift ||
+      // Some software keyboards report the logical key without a physical code.
+      const isQ = input.code ? input.code === 'KeyQ' : input.key?.toLowerCase() === 'q';
+      if (input.type !== 'keyDown' || !isQ || !input.control || !input.shift ||
           input.alt || input.meta || input.isAutoRepeat || input.isComposing) return;
       event.preventDefault();
-      const choice = dialog.showMessageBoxSync(current, { type:'question', title:'VibeTool',
-        message:'退出 VibeTool 和本地后台？', detail:'请先保存改动，并确认没有正在写入的任务。',
-        buttons:['取消','退出 VibeTool'], defaultId:0, cancelId:0 });
-      if (choice === 1) app.quit();
+      confirmQuit(current);
     });
   }
   current.webContents.on('will-prevent-unload', event => {
@@ -193,6 +200,7 @@ else {
       if (action === 'minimize') window.minimize();
       if (action === 'maximize') window.isMaximized() ? window.unmaximize() : window.maximize();
       if (action === 'close') window.close();
+      if (action === 'confirm-quit') confirmQuit(window);
     });
     ipcMain.handle('vibetool:preview', (event, project, id) => {
       if (!trusted(event) || ![project, id].every(key => typeof key === 'string' && /^[\w-]+$/.test(key))) return null;

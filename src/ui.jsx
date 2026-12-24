@@ -1,7 +1,8 @@
 import { createPortal } from 'react-dom';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { pageOf, textPages } from './paging.js';
-import { ArrowRight, Check, ChevronRight, Copy, FolderOpen, Plus, X } from 'lucide-react';
+import { readingPages, spans } from './reading.js';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Copy, FolderOpen, Plus, X } from 'lucide-react';
 import { batchStatus, writeClipboard } from './data.js';
 
 export function Button({ children, icon: Icon, tone = 'secondary', className = '', ...props }) {
@@ -14,11 +15,25 @@ export function TextAction({ children, arrow = false, icon: Icon, ...props }) {
 
 export const Toolbar = createContext(null);
 
+// Native details keeps screen reader, Enter and Space behavior. Arrow keys
+// mirror the folder controls even when a disclosure is used outside a tree.
+export function Disclosure({ children, title }) {
+  return <summary className="disclosure" title={title} onKeyDown={event => {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    event.currentTarget.parentElement.open = event.key === 'ArrowRight';
+  }}>
+    <ChevronRight className="folder-chevron" size={24} strokeWidth={2.35} aria-hidden="true" />
+    {children}
+  </summary>;
+}
+
 export function TitleBar({ title, description, action, actionLabel, actionIcon = Plus, children }) {
   const mount = useContext(Toolbar);
   const bar = <div className="title-bar"><h1 title={description}>{title}</h1>
     {children}
-    {action && <Button tone="primary" icon={actionIcon} onClick={action}>{actionLabel}</Button>}
+    {action && <Button tone="primary" icon={actionIcon} title={actionLabel} aria-label={actionLabel} onClick={action}>{actionLabel}</Button>}
   </div>;
   return mount ? createPortal(bar, mount) : bar;
 }
@@ -36,7 +51,7 @@ export function Empty({ children, icon: Icon = FolderOpen, action }) {
   return <div className="empty"><Icon size={26} strokeWidth={1.5} /><p>{children}</p>{action}</div>;
 }
 
-export function Command({ command, className = '' }) {
+export function Command({ command, className = '', copyLabel = '复制命令' }) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   useEffect(() => {
@@ -45,8 +60,8 @@ export function Command({ command, className = '' }) {
     return () => clearTimeout(timeout);
   }, [copied]);
   return <div className={`command ${className}`}><code>{command}</code><button type="button" className="icon-button"
-    aria-label={copied ? '已复制' : copyError ? '复制失败，重试' : '复制命令'}
-    title={copied ? '已复制' : copyError ? '复制失败，重试' : '复制命令'}
+    aria-label={copied ? '已复制' : copyError ? '复制失败，重试' : copyLabel}
+    title={copied ? '已复制' : copyError ? '复制失败，重试' : copyLabel}
     onClick={async () => {
       try { await writeClipboard(command); setCopied(true); setCopyError(false); }
       catch { setCopyError(true); }
@@ -107,22 +122,46 @@ export function DetailPages({ items, label, size = 10, children, text = false })
   </>;
 }
 
-export function DetailText({ children, label, className = '' }) {
+function Inline({ text }) {
+  return spans(text).map(({ type, text }, i) => type === 'code' ? <code key={i}>{text}</code> :
+    type === 'bold' ? <strong key={i}>{text}</strong> : text);
+}
+
+function Reading({ blocks }) {
+  return <div className="reading">{blocks.map((block, i) => {
+    if (block.type === 'code') return <pre key={i}><code>{block.lines.join('\n')}</code></pre>;
+    if (block.type === 'heading') return <h4 key={i} data-level={block.level}><Inline text={block.text} /></h4>;
+    if (block.type === 'list') return <ul key={i}>{block.items.map(({ indent, check, text }, j) =>
+      <li key={j} style={{ marginLeft: indent + 'ch' }}>{check != null && (check === ' ' ? '☐ ' : '☑ ')}<Inline text={text} /></li>)}</ul>;
+    return <p key={i}><Inline text={block.lines.join('\n')} /></p>;
+  })}</div>;
+}
+
+export function DetailText({ children, label, className = '', readable = false }) {
   const pages = useMemo(() => textPages(children), [children]);
-  return <DetailPages items={pages} size={1} label={label} text>
-    {([body]) => <p className={'paragraph ' + className}>{body}</p>}
-  </DetailPages>;
+  const views = useMemo(() => readable && readingPages(pages), [pages, readable]);
+  const [raw, setRaw] = useState(false);
+  const [index, setIndex] = useState(0);
+  const { rows, pager } = pageOf(pages, null, 1, index);
+  return <>
+    {(views || pages.length > 1) && <div className="reading-tools">
+      <Pager {...pager} change={setIndex} label={label + '分页'} showCount={false} />
+      {views && <button type="button" className="source-toggle" aria-pressed={raw}
+        aria-label={label + '原文'} onClick={() => setRaw(!raw)}>{raw ? '返回排版' : '查看原文'}</button>}
+    </div>}
+    {views && !raw ? <Reading blocks={views[pager.index]} /> : <p className={'paragraph ' + className}>{rows[0]}</p>}
+  </>;
 }
 
 export function Pager({ total, size, index, change, label = "翻页", showCount = true }) {
   const pages = Math.ceil(total / size);
   if (pages < 2) return null;
   return <nav aria-label={label} className="history-pager">
-    <Button disabled={!index} onClick={() => change(index - 1)}>上一页</Button>
+    <Button aria-label="上一页" title="上一页" icon={ChevronLeft} disabled={!index} onClick={() => change(index - 1)}>上一页</Button>
     <select aria-label="页码" value={index} onChange={e => change(Number(e.target.value))}>
       {Array.from({ length: pages }, (_, i) => <option key={i} value={i}>{i + 1} / {pages}</option>)}
     </select>
-    <Button disabled={index + 1 >= pages} onClick={() => change(index + 1)}>下一页</Button>
+    <Button aria-label="下一页" title="下一页" icon={ChevronRight} disabled={index + 1 >= pages} onClick={() => change(index + 1)}>下一页</Button>
     {showCount && <small aria-live="polite">第 {index * size + 1}–{Math.min(total, (index + 1) * size)} 条，共 {total} 条</small>}
   </nav>;
 }

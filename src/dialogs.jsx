@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { cliConnection, date, idList, kinds, lines, outcomes, send, stages } from './data.js';
 import { ProposalDetail } from './operations.jsx';
-import { Button, Command, Empty, LabeledText, Modal, Status, TextAction } from './ui.jsx';
+import { Button, Command, Disclosure, Empty, LabeledText, Modal, Status, TextAction } from './ui.jsx';
 
 function Field({ label, name, value, required = false, multiline = false, autoFocus = false, ...props }) {
   return <label className="field"><span>{label}{required && <i aria-hidden="true"> *</i>}</span>
@@ -243,7 +243,7 @@ function EntryEditor({ item, scope, kind, data, write, close, go, art }) {
       {!item?.clipId && <>
       <label className="field"><span>本地附件（最多 8 MB）</span><input name="file" type="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,text/plain,text/html,.html,.htm" />
         {item?.file && <small>当前附件 · {item.file.name}</small>}</label>
-      <details><summary>导入含脚本、样式和图片的交互稿目录</summary>
+      <details><Disclosure>导入含脚本、样式和图片的交互稿目录</Disclosure>
         <label className="field"><small>仅选择专用目录。将收录其中的网页、脚本、样式、图片、字体和 JSON，合计最多 6 MB。</small>
           <input type="file" webkitdirectory="" onChange={e => setFolder([...e.target.files])} /></label>
         {folder.length > 0 && <label className="field">入口文件<select name="entry" required>
