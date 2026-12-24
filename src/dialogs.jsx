@@ -353,6 +353,7 @@ function Brief({ data, close, openEntry }) {
       {item.pending.length > 0 && <span>待确认 {item.pending.join('、')}</span>}
     </div>)}
     <p className="link-note muted">{context.ruleGuidance}</p>
+    {context.quoteGuidance && <p className="link-note muted">{context.quoteGuidance}</p>}
     {[['通用法则', context.globalRules], ['项目流程', context.projectRules]].map(([title, rules]) => <LabeledText key={title} label={title}>
       {rules.length ? <ul>{rules.map((item) => <li key={item.title}><strong>{item.title}</strong><p className="paragraph">{item.body}</p></li>)}</ul> :
         <p className="muted">此处暂无规则。</p>}

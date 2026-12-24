@@ -42,6 +42,12 @@ try {
   assert.equal(many.entries[1].id, 'preview-decision');
   assert.deepEqual(many.duplicates, ['B-012']);
   assert.equal(many.failed.length, 1);
+  const quote = {action:'quote-add',source:'voice',batchId:'B-012',body:'  原话\r\n保留换行。  ',requestId:'quote-check'};
+  const saved = command(['write','--json','-'], 0, JSON.stringify(quote));
+  assert.deepEqual(command(['write','--json','-'], 0, JSON.stringify(quote)), saved);
+  assert.equal(command(['quotes','--source','voice','--batch','B-012']).items[0].id, saved.id);
+  assert.equal(command(['get', saved.id, 'B-012']).entries[0].body, quote.body);
+  assert.match(command(['context','--format','json']).quoteGuidance, /quote-add/);
   const view = command(['studio', 'architecture']);
   assert.equal(view.version, 0);
   assert.ok(view.document.nodes.some(node => node.ref === 'preview-decision'));

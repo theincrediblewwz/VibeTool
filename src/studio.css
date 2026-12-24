@@ -256,3 +256,20 @@
   .top-bar .title-bar .studio-meta select { min-width:46px; }
   .top-bar .title-bar .studio-meta {gap:4px;}
 }
+
+.quote-layout .record-header h2 {margin-top:0;font-size:clamp(19px,1.65vw,24px)}
+.quote-layout .record-header {align-items:center;gap:10px;padding-bottom:10px}
+@media(min-width:600px) and (max-width:690px) {
+  .split-layout.quote-layout {grid-template-columns:250px minmax(0,1fr); gap:10px}
+  .quote-layout .paged-rows {max-height:calc(100dvh - 335px);min-height:128px}
+  .quote-layout .history-pager {gap:3px;padding:8px}
+  .quote-layout .quote-filters select {font-size:12px;padding:0}
+  .quote-layout .library-row small {font-size:12px}
+}
+@media(max-width:599px) {
+  .quote-layout .paged-rows {max-height:clamp(108px,18dvh,200px)}
+  .top-bar .title-bar .quote-changes {font-size:0;gap:0}
+  .top-bar .title-bar .quote-changes svg {display:block}
+  .quote-layout .library-controls {padding:8px}
+  .quote-layout .record-tabs button {padding:8px 4px}
+}

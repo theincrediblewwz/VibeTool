@@ -1,7 +1,7 @@
 {
   "name": "vibetool",
   "productName": "VibeTool",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "type": "module",
   "main": "desktop/main.js",
@@ -18,7 +18,9 @@
     "start": "node server/index.js",
     "vibetool": "node bin/vibetool.js",
     "desktop": "npm run build && electron .",
-    "desktop:package": "npm run build && node desktop/package.js"
+    "desktop:package": "npm run build && node desktop/package.js",
+    "windows:update": "node scripts/verify-desktop.mjs && pwsh -NoProfile -File scripts/windows-entries.ps1 -Apply",
+    "windows:verify": "pwsh -NoProfile -File scripts/windows-entries.ps1"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.0",

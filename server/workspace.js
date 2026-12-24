@@ -109,6 +109,7 @@ function initializeWorkspace(database, catalog, home, legacyPath) {
             }
             target.save(projectState(state, project));
             source?.studio.copyTo(project.id, target.studio);
+            source?.quotes.copyTo(project.id, target.quotes);
             for (const file of source?.listMedia(project.id) ?? []) target.changeMedia(project.id, file.record_id, file);
           });
         } finally { shard.close(); }
@@ -172,7 +173,8 @@ export function openWorkspace(root, legacyPath) {
       return run({
         storageUnavailable: Boolean(storageUnavailable),
         studio: files?.studio,
-        studioWrite: change => inTransaction(database, () => {
+        quotes: files?.quotes,
+        projectWrite: change => inTransaction(database, () => {
           const latest = requestedProject(catalog.read().projects, request, view);
           requireValue(files && latest?.id === registered.id && projectDatabase(home, latest) === originalPath,
             '项目位置已变更，请重试。', 409);
@@ -219,6 +221,7 @@ export function openWorkspace(root, legacyPath) {
               } else {
                 target.save(projectState(state, project));
                 files?.studio.copyTo(project.id, target.studio);
+                files?.quotes.copyTo(project.id, target.quotes);
                 for (const file of files?.listMedia(project.id) ?? []) target.changeMedia(project.id, file.record_id, file);
               }
             }

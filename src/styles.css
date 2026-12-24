@@ -353,6 +353,27 @@ html:has(.art-back) { scroll-padding-top: calc(var(--header) + 88px); }
 .tabs { display: flex; gap: 12px; align-items: center; border-bottom: 1px solid var(--line); padding: 0 16px; }
 .tabs button { border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); padding: 13px 10px; font-weight: 630; }
 .tabs button.selected { border-bottom-color: var(--accent); color: var(--ink); }
+.record-tabs { padding: 0 9px; gap: 4px; }
+.record-tabs button { flex: 1 0 auto; padding: 12px 4px; font-size: 15px; }
+.quote-filters, .quote-form-row { display: grid; grid-template-columns: 1fr 1fr .86fr; gap: 5px; margin-top: 10px; }
+.quote-filters select { min-width: 0; height: 33px; font-size: 13px; background: #fafbfe;
+  border: 1px solid var(--line); color: var(--ink); border-radius: 7px; padding: 0 3px; }
+.quote-layout .library-controls { padding: 11px; }
+.quote-layout .side-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quote-layout .side-row > svg { flex: none; color: var(--muted); }
+.quote-layout .side-row small { font-variant-numeric: tabular-nums; }
+.quote-form { display: grid; gap: 14px; }
+.quote-form-row { grid-template-columns: minmax(105px, 1fr) minmax(0, 2fr); margin: 0; gap: 12px; }
+.quote-form .actions { justify-content: flex-end; }
+.quote-detail h2 { overflow-wrap: anywhere; }
+.quote-detail .button { white-space: nowrap; min-height: 32px; padding: 5px 10px; font-size: 14px; }
+.quote-detail .detail-meta { margin-top: 9px; }
+.quote-paper { border: 1px solid var(--line); border-radius: 13px; background: #f8f9fc;
+  padding: clamp(14px, 1.6vw, 24px); margin: 18px 0; }
+.quote-paper .section-heading { margin-bottom: 10px; }
+.quote-paper h3 { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 14px; }
+.quote-paper .quote-body { white-space: break-spaces; line-height: 1.85; font-size: 17px; overflow-wrap: anywhere; }
+.quote-detail .command code { font-size: 13px; overflow-wrap: anywhere; }
 .rule-row { display: grid; grid-template-columns: minmax(118px, 1.02fr) minmax(0, 1.65fr) auto auto;
   align-items: center; gap: 12px; margin-inline: 14px; padding: 17px 3px; border-bottom: 1px solid var(--line-soft); min-width: 0; }
 .rule-row .text-action { font-size: 14px; white-space: nowrap; }

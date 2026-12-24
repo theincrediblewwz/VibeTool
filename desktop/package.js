@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -11,6 +11,16 @@ const { values } = parseArgs({ options: {
   arch: { type: 'string', default: process.arch },
 } });
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+if (values.platform === 'win32') {
+  const directory = 'VibeTool-win32-' + values.arch;
+  const stable = join(root, 'release', directory);
+  const active = await realpath(stable).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (active && active.toLowerCase() === join(root, 'release', manifest.version, directory).toLowerCase()) {
+    throw new Error('这个版本正在通过共用目录提供服务。请先升版本号，保留现有桌面包。');
+  }
+}
 const staging = await mkdtemp(join(tmpdir(), 'vibetool-desktop-'));
 
 try {

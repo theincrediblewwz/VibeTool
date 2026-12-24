@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, Tray, utilityProcess } from 'electron';
-import { installFeedback } from './feedback.js';
+import { installFeedback, trayLabel } from './feedback.js';
 import { preview } from './preview.js';
 import { applicationHome } from '../server/local-paths.js';
 
@@ -97,6 +97,16 @@ function showWorkspace() {
     current.on('maximize', update);
     current.on('unmaximize', update);
     current.webContents.on('did-finish-load', update);
+    // Window-local, so neither games nor a hidden workspace intercept the chord.
+    current.webContents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown' || input.code !== 'KeyQ' || !input.control || !input.shift ||
+          input.alt || input.meta || input.isAutoRepeat || input.isComposing) return;
+      event.preventDefault();
+      const choice = dialog.showMessageBoxSync(current, { type:'question', title:'VibeTool',
+        message:'退出 VibeTool 和本地后台？', detail:'请先保存改动，并确认没有正在写入的任务。',
+        buttons:['取消','退出 VibeTool'], defaultId:0, cancelId:0 });
+      if (choice === 1) app.quit();
+    });
   }
   current.webContents.on('will-prevent-unload', event => {
     const discard = dialog.showMessageBoxSync(current, {
@@ -146,7 +156,7 @@ function installApplicationMenu() {
     const image = process.platform === 'win32' ? join(directory, 'icon.ico')
       : nativeImage.createFromPath(join(directory, 'icon.png')).resize({ width: 20, height: 20 });
     tray = new Tray(image);
-    tray.setToolTip('VibeTool');
+    tray.setToolTip(trayLabel);
     tray.setContextMenu(Menu.buildFromTemplate(items));
     tray.on('double-click', showWorkspace);
   }

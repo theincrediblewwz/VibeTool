@@ -18,6 +18,10 @@ vibetool link --project ID          连接当前仓库并写入 AI 开工说明
 vibetool start [--batch B-001]      领取一批并输出 Markdown 任务单
 vibetool context                   查看任务单
 vibetool search "预览空白"          搜索任务、模块、资源和记录
+vibetool quotes [关键词]             用户原话摘要，每页 30 条，可加 --batch B-001 --source voice --page 2
+vibetool get Q-编号                  读取原话全文，可与其他记录一起批量取回
+用 vibetool write --json - 追加项目用户的原话，不代写、不纠错，说明放 note。来源 voice 为语音转写，text 为打字，无法确定用 unknown。batchId 可省略。重试沿用同一 requestId。
+{"action":"quote-add","requestId":"消息唯一编号","source":"unknown","body":"用户的逐字原话","title":"可选标题","note":"可选备注","batchId":"B-001"}
 vibetool get ID                    读取单条详情，输出一个记录对象
 vibetool get ID1 ID2 ...           一次读取 1 至 200 条，按首次出现顺序去重
 vibetool get-many ID ...           始终输出批量结果，含 entries、failed、duplicates
@@ -109,6 +113,7 @@ async function send(url, data) {
 function renderContext(context) {
   const batch = context.batch;
   const lines = [`# ${context.project.name} · AI 任务单`, '', context.ruleGuidance];
+  if (context.quoteGuidance) lines.push('', context.quoteGuidance);
   if (context.project.demo) lines.push('示例项目');
   if (batch) {
     lines.push('', `## ${batch.id} ${batch.title}`,
@@ -161,12 +166,14 @@ async function main() {
     allowPositionals: true,
     options: {
       project: { type: 'string', short: 'p' }, url: { type: 'string' }, batch: { type: 'string' },
+      source: { type: 'string' }, page: { type: 'string' },
       json: { type: 'string' }, format: { type: 'string' }, replace: { type: 'boolean' }, desktop: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
   const [command = 'help', ...args] = positionals;
   if (values.help || command === 'help') return print(help);
+  if (command !== 'quotes' && (values.page != null || values.source != null)) fail('--page 与 --source 仅用于 quotes。');
   const config = readConfig();
   const project = values.project ?? config.project;
   if (values.url && values.desktop) fail('请选择 --url 或 --desktop。');
@@ -194,6 +201,11 @@ async function main() {
     const input = values.json ? readInput(values.json) : {};
     const result = await send(url, { ...input, ...scope, action: command, batchId: values.batch ?? input.batchId });
     return print(values.format === 'json' ? json(result) : renderContext(result));
+  }
+  if (command === 'quotes') {
+    if (values.page != null && !/^[1-9]\d*$/.test(values.page)) fail('请指定正整数页码。');
+    return print(json(await send(url, { ...scope, action: 'quotes', query: args.join(' '),
+      batchId: values.batch, source: values.source, page: values.page && Number(values.page) })));
   }
   if (command === 'studio-image') {
     const [hash, target] = args;

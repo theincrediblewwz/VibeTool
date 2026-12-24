@@ -1,6 +1,20 @@
 # Windows 桌面版
 
-从 0.4.3 起，Mac 和 Windows 使用主分支的同一提交。需要新版本时请在 [Releases](https://github.com/theincrediblewwz/VibeTool/releases/latest) 选对应系统的包。应用包不含用户项目库。
+正式版可在 [Releases](https://github.com/theincrediblewwz/VibeTool/releases/latest) 选对应系统的包。应用包不含用户项目库。
+
+## 每次本机更新
+
+在这台已配置共用入口的 Windows 开发机上，每次交付都要完成以下步骤。PowerShell 7 和 Node.js 24 需可用。CI 打包、Mac 构建和手动下载解压均不会操作本机快捷方式。
+
+1. 核对分支、版本和工作树。为新包使用新版本号，同时更新 `package.json` 和锁文件。在仓库根执行 `npm.cmd test`、`npm.cmd run desktop:package -- --platform=win32 --arch=x64`，再运行 `node scripts/verify-desktop.mjs`。隔离工作区的程序和包内 CLI 都要通过，真实项目不得用作写入测试。
+2. 查看当前工作区，确保录屏已保存、没有语音或编辑草稿、没有正在写入的 Agent。仅在安全时从托盘正常退出。0.5.1 起还可在工作台按 `Ctrl+Shift+Q`，确认「退出 VibeTool」。遇到未保存提示保留现场，不选择放弃，不强停后台。
+3. 执行 `npm.cmd run windows:update`。脚本先复验打包程序，再校验原有目录联接、备份三个快捷方式、保留旧版联接并将共用目录指向新版本。桌面、开始菜单、任务栏原位置的快捷方式一起更新目标、图标和工作目录。脚本验证后启动桌面。若原快捷方式缺失、有自定义参数或共用目录是普通目录，保留现场并排查，不能用空白文件冒充已固定项。
+4. 执行 `npm.cmd run windows:verify` 独立复查。读取三个快捷方式并分别实启 Electron 命令行探针，核对物理路径与版本。还要检查默认程序、CLI 脚本及功能、开始菜单索引和任务栏缓存、运行时版本、PID、进程路径与本机工作区响应。另用正常桌面打开本次改动的页面确认功能。任一入口不一致或仍有旧后台均属未完成，修复后重测。
+5. 记录两次命令退出码与 `release/entry-checks/版本-时间/result.json`。更新记录包含 `previous`、`rollbackLink` 和快捷方式备份，验收记录必须是 `passed: true`。本机日志、备份和项目资料留在 Git 之外。同步已获授权的分支后核对远端提交。
+
+**旧版暂时不能退出时**　只有在旧进程均直接使用独立的旧版本目录、当前工作已经保存且已完成隔离验证时，才可执行 `pwsh -NoProfile -File scripts/windows-entries.ps1 -Apply -StageOnly` 预先切换磁盘入口。此命令不会关闭或启动工作区，即使 `entriesReady` 为真也会返回非零状态。留存此次回退路径，等旧版安全退出后继续执行第 3 至 5 步。
+
+**回退**　安全退出后，核对更新记录中的版本与绝对路径。仅在共用目录和 `rollbackLink` 均是本库 `release` 内的版本联接时，先把当前联接改成未使用的备份名，再把旧联接改回原共用名。按需从同目录三个 `.lnk.bak` 恢复各自入口，核对旧版和 CLI 后重新启动。不要向联接中复制文件，不要递归清理联接或回写任何项目数据库。切换联接中途失败时脚本会尝试恢复原名称，后续验收失败会保留证据并以非零状态退出。
 
 ## 列表分页
 
@@ -48,7 +62,7 @@ npm.cmd test
 npm.cmd run desktop:package -- --platform=win32 --arch=x64
 ```
 
-输出在 `release\0.5.0\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
+输出在 `release\<版本号>\VibeTool-win32-x64\`。Windows ARM64 将 `x64` 改为 `arm64`，并在相应设备上验收。开发时可用 `npm.cmd run desktop` 启动。用 Node 直接调用源码里的 `bin\vibetool.js` 也可以接入桌面后台。
 
 ## 实机复验
 

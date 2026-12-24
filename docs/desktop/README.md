@@ -5,6 +5,10 @@ VibeTool 0.2.0 增加桌面入口。macOS 与 Windows 从同一份源码构建�
 - [macOS 实施过程与验收](MACOS.md)
 - [Windows 构建与接手](WINDOWS.md)
 
+## 0.5.1 用户原话与 Windows 升级
+
+两端共用[用户原话](../../README.md#用户原话)的界面、项目库和 CLI。在 Mac 获取 Windows 分支提交后，复跑 `npm test`、`npm run desktop:package` 与 `node scripts/verify-desktop.mjs`，并在工作记录里验证复制长文与恢复归档。Windows 的[本机入口检查](WINDOWS.md#每次本机更新)只用于本机安装，不在 Mac 或 CI 中运行。
+
 ## 0.5.0 开发版
 
 [Prompt、项目白板、图文表格与 AI 协作](STUDIO.md) 基于 0.4.3 的双端代码。尚未合入主分支时，Mac 端请取 `codex/windows-v0.3.0` 的对应提交复验。Windows 本地验收不会触发主分支的发布。

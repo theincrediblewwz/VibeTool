@@ -10,7 +10,7 @@ export function cliConnection() {
 
 export const kinds = {
   batch: '批次', architecture: '架构与决策', interface: '公共接口', resource: '资源',
-  rule: '规则', log: '工作记录', feedback: '反馈', proposal: '提案',
+  rule: '规则', log: '工作记录', feedback: '反馈', proposal: '提案', quote: '用户原话',
 };
 export const stages = [['reproduce', '复现'], ['implement', '修复'], ['verify', '验收']];
 export const outcomes = { passed: '已验证', pending: '待验证', failed: '未通过' };

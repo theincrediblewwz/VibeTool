@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { listThreads, deliver, powershell } from './codex.js';
 
 const mac = process.platform === 'darwin';
+export const trayLabel = process.platform === 'win32' ? 'VibeTool · 在工作台按 Ctrl+Shift+Q 退出' : 'VibeTool';
 const recordKey = mac ? 'Command+Option+9' : 'Control+Alt+F9';
 const voiceKey = mac ? 'Command+Option+0' : 'Control+Alt+F10';
 async function sources() {
@@ -121,7 +122,7 @@ export function installFeedback(trusted, main, tray) {
   channel('notice', (active, text, unsaved) => {
     recording = active || unsaved;
     if (mac) app.dock?.setBadge(active ? 'REC' : unsaved ? '!' : '');
-    tray()?.setToolTip(active ? 'VibeTool · 正在录屏 Ctrl+Alt+F9 停止' : unsaved ? 'VibeTool · 录屏待保存' : 'VibeTool');
+    tray()?.setToolTip(active ? 'VibeTool · 正在录屏 Ctrl+Alt+F9 停止' : unsaved ? 'VibeTool · 录屏待保存' : trayLabel);
     if (Notification.isSupported()) new Notification({ title: 'VibeTool', body: String(text).slice(0, 180), silent: true }).show();
   });
   const reset = () => {
@@ -129,7 +130,7 @@ export function installFeedback(trusted, main, tray) {
     toggle(recordKey, false);
     recording = false;
     if (mac) app.dock?.setBadge('');
-    tray()?.setToolTip('VibeTool');
+    tray()?.setToolTip(trayLabel);
   };
   channel('target', () => target ?? null);
   return { armed, reset, recording: () => recording, mayQuit() {

@@ -116,6 +116,7 @@ const server = createServer(async (req, res) => {
         const data = snapshot(store.read(), project, { compact });
         return sendJson(res, {
           ...data, studio: data.project && studioIndex(store, data.project.id),
+          quoteRevision: data.project && store.quotes?.revision(data.project.id),
           storageUnavailable: Boolean(store.storageUnavailable), canExport: Boolean(store.exportTo),
         });
       }, { view: true });

@@ -1,4 +1,5 @@
 import { pageOf } from './paging.js';
+import { RecordTabs } from './quotes.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, ClipboardList, Clock, Folder, GitPullRequest, Pencil, Search, Terminal } from 'lucide-react';
 import { LogDetail } from './batches.jsx';
@@ -198,11 +199,7 @@ export function Records({ data, route, go, edit, openFile }) {
     </TitleBar>
     <div className="split-layout history-layout">
       <aside className="panel side-list history-panel">
-        <div className="tabs record-tabs">
-          <button type="button" className={!feedbackView ? 'selected' : ''} aria-pressed={!feedbackView} onClick={() => switchTab(null)}>执行历史</button>
-          <button type="button" className={feedbackView ? 'selected' : ''} aria-pressed={feedbackView}
-            onClick={() => switchTab('feedback')}>反馈</button>
-        </div>
+        <RecordTabs active={feedbackView ? 'feedback' : null} select={switchTab} />
         <div className="library-controls"><label className="inline-search"><Search size={17} />
           <input aria-label="搜索工作记录" placeholder={feedbackView ? '搜索反馈…' : '搜索全部记录或文件路径…'} maxLength={600}
             value={query} onChange={(event) => updateQuery(event.target.value)} /></label>
@@ -256,12 +253,17 @@ export function Connection({ data, edit }) {
         <LabeledText label="按编号读取详情，多个编号用空格分隔（最多 200 条）"><Command command="vibetool get 编号1 编号2" /></LabeledText>
         <LabeledText label="查看 Prompt、白板、表格与生成请求"><Command command="vibetool studio" /></LabeledText>
         <LabeledText label="查看人工及 AI 变更"><Command command="vibetool changes" /></LabeledText>
+        <LabeledText label="查找用户原话，按编号用 get 读取全文"><Command command="vibetool quotes" /></LabeledText>
         <LabeledText label="读取架构树，按原编号整理上下级"><Command command="vibetool studio architecture" /></LabeledText>
         {data.canExport && <a className="text-action" href={`/api/export/${project.id}`} download="project.sqlite">导出项目数据库</a>}
       </article>
       <article className="panel record-detail connection-write">
         <header className="section-heading"><h2><GitPullRequest size={23} />写回 VibeTool</h2></header>
         <LabeledText label="从终端提交"><Command command="vibetool write --json -" /></LabeledText>
+        <LabeledText label="工作记录 · 用户原话">
+          <pre>{JSON.stringify({ action:'quote-add', source:'unknown', body:'用户的逐字原话', note:'可选的背景说明' }, null, 2)}</pre>
+          <p className="muted">语音转写用 voice，打字用 text，来源不明用 unknown。可附 batchId 和唯一的 requestId。请保留原文，不把解读写进原话。</p>
+        </LabeledText>
         <LabeledText label="一条反馈"><pre>{JSON.stringify({ action: 'change', op: 'create', kind: 'feedback', data: { title: '补充失败样例', body: '建议补充无法读取的文件作为回归样例。' } }, null, 2)}</pre></LabeledText>
         <p className="muted">新增、更新和归档普通内容即时生效。规则、架构和公共接口的同类操作进入待确认队列。</p>
         <LabeledText label="操作格式与更多示例"><Command command="vibetool help" /></LabeledText>

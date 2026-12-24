@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { PromptLibrary, ProjectView } from './studio.jsx';
 import { Changes } from './changes.jsx';
+import { Quotes } from './quotes.jsx';
 import { Capture } from './capture.jsx';
 import { desktop, useRecorder } from './recorder.js';
 import { Workbench } from './workbench.jsx';
@@ -198,7 +199,7 @@ export function App() {
     if (item.kind === 'proposal') return edit({ mode: 'review', id: item.id });
     if (item.kind === 'rule') return go('rules', item.id);
     const page = { batch: 'batches', architecture: 'architecture', interface: 'architecture', resource: 'resources',
-      feedback: 'records', log: 'records' }[item.kind];
+      feedback: 'records', log: 'records', quote: 'records' }[item.kind];
     if (page) go(page, item.id);
   }
 
@@ -240,7 +241,9 @@ export function App() {
     capture: <Capture key={data.project.id} {...pageProps} />,
     art: <Gallery key={data.project.id} {...pageProps} />,
     resources: <Library key={`resources-${data.project.id}`} resource {...pageProps} />,
-    records: route.id === '@changes' ? <Changes key={data.project.id} {...pageProps} /> : <Records key={data.project.id} {...pageProps} />,
+    records: route.id === '@changes' ? <Changes key={data.project.id} {...pageProps} />
+      : route.id === '@quotes' || route.id?.startsWith('Q-') ? <Quotes key={data.project.id} {...pageProps} />
+      : <Records key={data.project.id} {...pageProps} />,
     rules: <Rules key={data.project.id} {...pageProps} />,
     connect: <Connection {...pageProps} />,
   };
