@@ -1,5 +1,11 @@
 # macOS 实施过程
 
+## 0.5.4 聚焦编辑、图片与避让
+
+从 `codex/windows-v0.3.0` 同步 `src/board.jsx`、`src/tree.js`、`src/board-images.js`、`src/studio.css`、测试 `test/board-edit.test.js` 及版本清单。沿用原有 `x`、`y` 和 `parent`，图片仍从现有项目附件和表格接口读取，无需迁移数据或升级依赖。保留 Mac 窗口与快捷键配置。
+
+按[白板操作说明](STUDIO.md)在隔离项目验证。请覆盖触控板拖动、连线吸附与取消、在非首组移动节点后返回全图、保存后重开、无关分支手动位置、展开图片与节点交错、右侧多图切换和缩放。确认仅预览不会产生新版本，并用 `vibetool studio ID` 检查完整文档。Windows 结果不代替 Mac 实机验证。
+
 ## 0.5.3 白板浏览同步
 
 在 0.5.2 基础上，从 `codex/windows-v0.3.0` 同步 `src/board.jsx`、`src/tree.js`、`src/studio.css` 和 `test/board.test.js`，核对清单与锁文件版本。无需数据库迁移、依赖升级或 Agent 协议变动。浏览路径、折叠、分组和临时排版仅保留在当前白板会话内。
