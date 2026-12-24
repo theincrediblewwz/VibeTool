@@ -113,7 +113,7 @@ export function taskContext(state, project, batch = currentBatch(state, project)
   return {
     project: { id: project.id, name: project.name, demo: project.demo },
     batch: batch ? annotateBatch(state, batch) : null,
-    ruleGuidance: '通用法则适用于每个项目。项目流程补充仓库的具体做法。发现冲突时，在反馈中引用相关规则并记录影响。录屏反馈可用 vibetool video 资源编号 新目录 读取原片、标注帧、笔迹和说明。美术素材入库前用 vibetool tags 查询词库，优先复用已有标签。允许 AI 在 data.tags 中新建项目标签，保存后即可复用。更新时保留仍适用的标签，只选一个当前进度。',
+    ruleGuidance: '通用法则适用于每个项目。项目流程补充仓库的具体做法。发现冲突时，在反馈中引用相关规则并记录影响。需要多条详情时，按需用 vibetool get ID1 ID2 一次读取最多 200 条，检查 failed，避免逐条调用。录屏反馈可用 vibetool video 资源编号 新目录 读取原片、标注帧、笔迹和说明。美术素材入库前用 vibetool tags 查询词库，优先复用已有标签。允许 AI 在 data.tags 中新建项目标签，保存后即可复用。更新时保留仍适用的标签，只选一个当前进度。',
     globalRules: records.filter((record) => record.kind === 'rule' && record.projectId === null).map(({ title, body }) => ({ title, body })),
     projectRules: records.filter((record) => record.kind === 'rule' && record.projectId === project.id).map(({ title, body }) => ({ title, body })),
     references: linked,
@@ -431,20 +431,54 @@ function searchByFile(state, project, request) {
   return [...records, ...logs];
 }
 
-function getEntry(state, project, request) {
+// Match the single-record precedence and visibility rules, scanning each collection at most once.
+function lookupEntries(state, project, ids, requestedKind) {
+  const found = new Map();
+  const wanted = new Set(ids);
   for (const [item, kind] of searchableRecords(state, project)) {
-    if (item.id !== request.id || (request.kind && request.kind !== kind)) continue;
-    return kind === 'batch' ? { ...annotateBatch(state, item), kind } : item;
+    if (!wanted.has(item.id) || (requestedKind && requestedKind !== kind) || !readableKinds.has(kind)) continue;
+    found.set(item.id, kind === 'batch' ? { ...annotateBatch(state, item), kind } : item);
+    wanted.delete(item.id);
+    if (!wanted.size) return found;
   }
-  if (!request.kind || request.kind === 'log') {
-    const log = historyFor(state, project.id).byId.get(request.id);
-    if (log) return { ...log, kind: 'log' };
+  if (!requestedKind || requestedKind === 'log') {
+    const { byId } = historyFor(state, project.id);
+    for (const id of wanted) {
+      const log = byId.get(id);
+      if (!log) continue;
+      found.set(id, { ...log, kind: 'log' });
+      wanted.delete(id);
+    }
   }
-  if (!request.kind || request.kind === 'proposal') {
-    const proposal = projectProposals(state, project).find((item) => item.id === request.id);
-    if (proposal) return { ...proposal, targetKind: proposal.kind, kind: 'proposal' };
+  if (wanted.size && (!requestedKind || requestedKind === 'proposal')) {
+    for (const proposal of projectProposals(state, project)) {
+      if (!wanted.delete(proposal.id)) continue;
+      found.set(proposal.id, { ...proposal, targetKind: proposal.kind, kind: 'proposal' });
+      if (!wanted.size) break;
+    }
   }
-  return null;
+  return found;
+}
+
+function getMany(state, project, request) {
+  const { ids } = request;
+  requireValue(Array.isArray(ids) && ids.length > 0 && ids.length <= 200, 'ids 须为包含 1 至 200 个记录编号的数组。');
+  const ordered = new Set();
+  const duplicates = new Set();
+  for (const value of ids) {
+    const id = string(value, '记录编号', { required: true, max: 150 });
+    if (ordered.has(id)) duplicates.add(id);
+    ordered.add(id);
+  }
+
+  const found = lookupEntries(state, project, ordered, request.kind);
+  const entries = [];
+  const failed = [];
+  for (const id of ordered) {
+    if (found.has(id)) entries.push(found.get(id));
+    else failed.push({ id, error: '找不到这条记录。' });
+  }
+  return { project: project.id, entries, failed, duplicates: [...duplicates] };
 }
 
 function executeWrite(store, state, request, actor, project) {
@@ -479,7 +513,7 @@ function executeWrite(store, state, request, actor, project) {
 }
 
 const uiOnly = new Set(['create-project', 'update-project', 'review', ...projectTrashActions]);
-const readActions = new Set(['tags', 'context', 'search', 'get', 'project']);
+const readActions = new Set(['tags', 'context', 'search', 'get', 'get-many', 'project']);
 
 export function dispatch(store, input, actor) {
   const request = object(input);
@@ -493,8 +527,9 @@ export function dispatch(store, input, actor) {
     if (action === 'context') return taskContext(state, project, request.batchId ? getBatch(state, project, request.batchId) : undefined);
     if (action === 'search') return { results: request.filePath === true
       ? searchByFile(state, project, request) : search(state, project, request.query) };
-    const entry = getEntry(state, project, request);
-    requireValue(entry && readableKinds.has(entry.kind), '找不到这条记录。', 404);
+    if (action === 'get-many') return getMany(state, project, request);
+    const entry = lookupEntries(state, project, [request.id], request.kind).get(request.id);
+    requireValue(entry, '找不到这条记录。', 404);
     return { entry };
   }
   return store.transact((state) => {

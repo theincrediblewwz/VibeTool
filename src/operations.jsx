@@ -252,7 +252,7 @@ export function Connection({ data, edit }) {
         <LabeledText label="领取任务"><Command command="vibetool start" /></LabeledText>
         <LabeledText label="查看当前任务和开发规则"><Command command="vibetool context" /></LabeledText>
         <LabeledText label="按关键词或文件路径搜索整个项目"><Command command={'vibetool search "src/preview/resolve.ts"'} /></LabeledText>
-        <LabeledText label="用搜索结果的编号打开详情"><Command command="vibetool get 记录编号" /></LabeledText>
+        <LabeledText label="按编号读取详情，多个编号用空格分隔（最多 200 条）"><Command command="vibetool get 编号1 编号2" /></LabeledText>
         {data.canExport && <a className="text-action" href={`/api/export/${project.id}`} download="project.sqlite">导出项目数据库</a>}
       </article>
       <article className="panel record-detail connection-write">

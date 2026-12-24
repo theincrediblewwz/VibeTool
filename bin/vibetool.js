@@ -18,7 +18,11 @@ vibetool link --project ID          连接当前仓库并写入 AI 开工说明
 vibetool start [--batch B-001]      领取一批并输出 Markdown 任务单
 vibetool context                   查看任务单
 vibetool search "预览空白"          搜索任务、模块、资源和记录
-vibetool get ID                    读取一条记录，包含版本号、标签、改稿编号和说明
+vibetool get ID                    读取单条详情，输出一个记录对象
+vibetool get ID1 ID2 ...           一次读取 1 至 200 条，按首次出现顺序去重
+vibetool get-many ID ...           始终输出批量结果，含 entries、failed、duplicates
+vibetool get --json -              从 stdin 读取 {"ids":["ID1","ID2"]}，也可用文件名替代 -
+批量读取有未命中项时仍输出结果，退出码为 2。整次请求失败时退出码为 1。
 vibetool tags                      读取预设及项目自定义标签
 vibetool video 资源编号 输出目录     导出原片和全部帧批注，frameIndex 从 0 开始
 vibetool review 资源编号 输出目录 [改稿编号]  保存底图、改稿、笔迹和说明（默认最新）
@@ -84,6 +88,9 @@ async function send(url, data) {
     fail(`无法连接 VibeTool（${url}）。请确认本地工作台正在运行。`);
   }
   const result = await res.json();
+  if (data.action === 'get-many' && !res.ok && result.error === '未知的写入操作。') {
+    fail('当前后台不支持批量读取，请退出旧版 VibeTool 并启动新版。');
+  }
   if (!res.ok) fail(result.error ?? `请求失败（${res.status}）。`);
   return result;
 }
@@ -145,7 +152,7 @@ async function main() {
   const desktop = configuredUrl ? null : desktopOrigin();
   if (!configuredUrl && !desktop && (values.desktop || config.desktop)) fail('请打开 VibeTool 桌面应用，再运行此命令。');
   const url = configuredUrl ?? desktop ?? defaultUrl;
-  const repo = repository();
+  const repo = project && command !== 'link' ? undefined : repository();
   const scope = project ? { project } : { repo };
   if (command === 'link') {
     if (!values.project) fail('请用 --project 指定工作台里的项目编号。');
@@ -217,6 +224,16 @@ async function main() {
     const { results } = await send(url, { ...scope, action: 'search', query: args.join(' ') });
     if (values.format === 'json') return print(json(results));
     return print(results.length ? results.map((item) => `${item.id}\t${item.title}\t${item.description}`).join('\n') : '没有匹配的记录。');
+  }
+  if (command === 'get-many' || (command === 'get' && (args.length > 1 || values.json !== undefined))) {
+    if (args.length && values.json !== undefined) fail('编号参数与 --json 只能选择一种输入方式。');
+    // Only take IDs from the input. The connection and project always come from the CLI scope.
+    const ids = values.json === undefined ? args : readInput(values.json).ids;
+    if (!Array.isArray(ids) || !ids.length) fail('请提供记录编号或包含 ids 数组的 JSON 对象。');
+    const result = await send(url, { ...scope, action: 'get-many', ids });
+    print(json(result));
+    if (result.failed.length) process.exitCode = 2;
+    return;
   }
   if (command === 'get') {
     if (!args[0]) fail('请提供记录编号。');

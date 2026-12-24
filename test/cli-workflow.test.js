@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -146,4 +146,35 @@ test('从临时仓库用 CLI 领批和写回，跨服务重启接续并读回验
   } finally {
     reopened.close();
   }
+});
+
+test('CLI 单条格式、批量参数、标准输入和部分失败退出码', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'vibetool-many-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const database = join(directory, 'workspace.sqlite');
+  const { projectId, first, second } = createFixture(database);
+  await withServer(database, projectId, origin => {
+    const run = (args, input) => spawnSync(process.execPath, [cliPath, ...args, '--project', projectId, '--url', origin], {
+      cwd: directory, encoding: 'utf8', timeout: 5000, input: input && JSON.stringify(input),
+    });
+    const single = run(['get', first]);
+    assert.equal(single.status, 0, single.stderr);
+    const entry = JSON.parse(single.stdout);
+    assert.equal(entry.id, first);
+    const mixed = run(['get', first, 'missing', second, first, '--format', 'json']);
+    assert.equal(mixed.status, 2, mixed.stderr);
+    const result = JSON.parse(mixed.stdout);
+    assert.deepEqual(result.entries[0], entry);
+    assert.equal(result.entries[1].id, second);
+    assert.deepEqual(result.duplicates, [first]);
+    assert.deepEqual(result.failed.map(item => item.id), ['missing']);
+    const input = run(['get', '--json', '-'], { ids: [second, first], project: 'other', action: 'delete-project' });
+    assert.equal(input.status, 0, input.stderr);
+    assert.deepEqual(JSON.parse(input.stdout).entries, result.entries.toReversed());
+    assert.deepEqual(JSON.parse(run(['get-many', first]).stdout).entries, [entry]);
+    assert.equal(run(['get', 'missing']).status, 1);
+    assert.equal(run(['get', first, '--json', '-'], { ids: [second] }).status, 1);
+    assert.equal(run(['get-many']).status, 1);
+    assert.match(run(['context']).stdout, /vibetool get ID1 ID2/);
+  });
 });
