@@ -18,7 +18,7 @@
 
 ## Prompt 与项目结构
 
-在「AI 接入」下方创建文本或架构 Prompt。任务路线、架构与决策、资源库、美术资源可切换列表、思维导图和图文表格。工作台可勾选并排序快捷要求，工作记录提供逐版变更。Agent 用 `vibetool studio` 查看文档与请求、`vibetool changes` 查看历史、`vibetool diff 编号` 读取差异。[操作、写回示例与 macOS 同步](docs/desktop/STUDIO.md)
+在「AI 接入」下方创建文本或架构 Prompt。任务路线、架构与决策、资源库、美术资源可切换列表、思维导图和图文表格。导图中选中分支按 `F` 聚焦，沿路径导航，按层展开，按 `Esc` 返回。工作台可勾选并排序快捷要求，工作记录提供逐版变更。Agent 用 `vibetool studio` 查看文档与请求、`vibetool changes` 查看历史、`vibetool diff 编号` 读取差异。[操作、写回示例与 macOS 同步](docs/desktop/STUDIO.md)
 
 ## 录屏与反馈
 
